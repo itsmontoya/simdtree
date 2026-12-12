@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+
+	"github.com/itsmontoya/simdtree/internal/neon"
 )
 
 func searchImplementations[K key]() (variants []implementation[K]) {
@@ -20,6 +22,15 @@ func searchImplementations[K key]() (variants []implementation[K]) {
 				return idx, err
 			},
 		})
+		if neon.Available {
+			variants = append(variants, implementation[K]{
+				name: fmt.Sprintf("neon-w%d", width),
+				build: func(keys []K) (index[K], error) {
+					var idx, err = newNEONTree(keys, width)
+					return idx, err
+				},
+			})
+		}
 	}
 
 	return variants

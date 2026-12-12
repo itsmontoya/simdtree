@@ -188,3 +188,38 @@ GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc04 \
 benchstat -filter '.unit:ns/op' -col /impl -row '/mode,/key,/keys' \
   -ignore .fullname /tmp/simdtree-poc04/bench.txt
 ```
+
+## POC-05 ARM64 NEON traversal
+
+The M3 comparison held the breadth-first layout, key slab, equality exit, and query trace constant between the linear scalar and NEON variants. The fused NEON loop broadcasts the query once and keeps traversal state in registers. The per-node version uses the same vector loop and horizontal reduction through a separate call for each node. It broadcasts the query in each call and retains Go traversal and slice bounds checks. Their comparison measures the effect of fusing the traversal as a whole. [Linked ARM64 disassembly](benchmarks/poc-05/arm64-disassembly.txt)
+
+The runs used Go 1.27.2, `GOMAXPROCS=1`, sparse keys, and a common 131,072-query trace with mixed hits and gap misses. Each configuration has ten 20 ms samples for both the ordinary point loop and dependency-chained lookup. The table shows chained medians in ns/query for the 16-separator tree and its controls.
+
+| Keys | Key width | Standard library | Go Eytzinger | 64 B hinted Eytzinger | Linear scalar | Per-node NEON | Fused NEON |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 32 bit | 37.16 | 22.48 | 27.45 | 30.54 | 38.28 | 32.05 |
+| 1,000 | 64 bit | 36.61 | 20.77 | 25.98 | 29.64 | 42.13 | 35.55 |
+| 4,194,304 | 32 bit | 126.0 | 90.14 | 57.34 | 75.21 | 86.05 | 68.95 |
+| 4,194,304 | 64 bit | 277.0 | 183.5 | 105.7 | 95.68 | 105.7 | 92.38 |
+| 10,000,000 | 32 bit | 192.7 | 216.7 | 117.5 | 92.34 | 109.7 | 78.88 |
+| 10,000,000 | 64 bit | 269.5 | 346.6 | 151.2 | 127.6 | 166.4 | 151.4 |
+
+The fused loop reduced median time by 9–28% relative to calling NEON once per node across the 24 matched cases. For the 10M-key `uint32` chained case at width 16, it was 59% below standard binary search, 33% below hinted Eytzinger, and 15% below the matched scalar tree. For the 10M-key `uint64` case at width 16, it was 19% slower than the scalar tree and essentially even with hinted Eytzinger. At 1K keys the portable Eytzinger baseline led both tracks, and fused NEON increased chained time against the corresponding scalar tree at both measured widths. The 4.2M-key `uint64` width-16 scalar versus fused difference was inconclusive. On the 10M-key ordinary point loop, hinted Eytzinger led both widths at 62.40 and 84.03 ns/query. [Matched scalar statistics](benchmarks/poc-05/matched-benchstat.txt), [traversal statistics](benchmarks/poc-05/traversal-benchstat.txt), [full comparison](benchmarks/poc-05/fused/benchstat.txt)
+
+All 1,080 lookup samples reported zero B/op and zero allocs/op. Within each width, the tree variants retain the same key slab and header. The native tests check all configured tree widths and partial final-node lengths against binary search. A guard-page test places a node immediately before a protected page and exercises every width for both key types. The fused traversal passed native fuzzing, and both native traversals passed race tests. Linux ARM64 and AMD64 checks cross-compiled the tests. [Fused raw output](benchmarks/poc-05/fused/bench.txt), [per-node raw output](benchmarks/poc-05/slot/bench.txt)
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc05-fused \
+  -tags=simdtree_linear \
+  -bench '^BenchmarkSearch$/^key=(uint32|uint64)$/^keys=(1000|4194304|10000000)$/^dist=sparse$/^mode=(point|chained)$/^access=mixed$/^impl=(stdlib|eytzinger-go|eytzinger-prefetch64|scalar-w(8|16)|neon-w(8|16))$' \
+  -count=10 -benchtime=20ms -args -sizes=1000,4194304,10000000 \
+  -modes=point,chained -distributions=sparse -patterns=mixed -queries=131072
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc05-slot \
+  -tags='simdtree_linear simdtree_neon_slot' \
+  -bench '^BenchmarkSearch$/^key=(uint32|uint64)$/^keys=(1000|4194304|10000000)$/^dist=sparse$/^mode=(point|chained)$/^access=mixed$/^impl=neon-w(8|16)$' \
+  -count=10 -benchtime=20ms -args -sizes=1000,4194304,10000000 \
+  -modes=point,chained -distributions=sparse -patterns=mixed -queries=131072
+benchstat -filter '.unit:ns/op AND /impl:/^neon-/' \
+  -row '/mode,/key,/keys,/impl' -ignore .fullname \
+  /tmp/simdtree-poc05-slot/bench.txt /tmp/simdtree-poc05-fused/bench.txt
+```

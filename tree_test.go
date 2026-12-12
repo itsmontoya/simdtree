@@ -92,6 +92,11 @@ func Test_Tree_LowerBound(t *testing.T) {
 	t.Run("uint64", checkTreeShapes[wide])
 }
 
+func Test_Tree_AllWidths(t *testing.T) {
+	t.Run("uint32", checkTreeWidths[uint32])
+	t.Run("uint64", checkTreeWidths[uint64])
+}
+
 func Test_Tree_Zero(t *testing.T) {
 	var idx Tree[uint32]
 	checkTreeQuery(t, &idx, nil, 0)
@@ -163,6 +168,29 @@ func checkTreeShapes[K Key](t *testing.T) {
 	}
 }
 
+func checkTreeWidths[K Key](t *testing.T) {
+	var keys [2 * maxNodeWidth]K
+	for i := range keys {
+		keys[i] = ^K(0)/2 - maxNodeWidth + K(2*i)
+	}
+
+	keys[len(keys)-1] = ^K(0)
+	for width := 1; width <= maxNodeWidth; width++ {
+		for tail := 1; tail <= width; tail++ {
+			var live = keys[:width+tail]
+			var idx, err = NewTree(live, width)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, query := range [...]K{
+				0, live[0], live[tail-1], live[tail-1] + 1, live[len(live)-1], live[len(live)-1] + 1, ^K(0),
+			} {
+				checkTreeQuery(t, idx, live, query)
+			}
+		}
+	}
+}
+
 func checkTreeKeys[K Key](t *testing.T, keys []K, width int, rng *rand.Rand) {
 	t.Helper()
 
@@ -198,13 +226,17 @@ func checkTreeQuery[K Key](t *testing.T, idx *Tree[K], sorted []K, query K) {
 		t.Fatalf("lower bound(%d) = (%d, %t), want (%d, %t), width %d, length %d",
 			query, value, ok, want, found, idx.width, len(sorted))
 	}
+	if value, ok := idx.LowerBoundScalar(query); value != want || ok != found {
+		t.Fatalf("scalar lower bound(%d) = (%d, %t), want (%d, %t), width %d, length %d",
+			query, value, ok, want, found, idx.width, len(sorted))
+	}
 	if got := idx.Contains(query); got != exact {
 		t.Fatalf("contains(%d) = %t, want %t", query, got, exact)
 	}
 }
 
 func checkTreeAllocs[K Key](t *testing.T) {
-	var idx, err = NewTree([]K{0, 2, 4, 6, 8, 10}, 2)
+	var idx, err = NewTree([]K{0, 2, 4, 6, 8, 10, 12, 14, 16}, 8)
 	if err != nil {
 		t.Fatal(err)
 	}

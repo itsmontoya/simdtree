@@ -14,7 +14,7 @@ func newScalarTree[K key](keys []K, width int) (s *scalarTree[K], err error) {
 type scalarTree[K key] simdtree.Tree[K]
 
 func (s *scalarTree[K]) lowerBound(query K) (value K, ok bool) {
-	return (*simdtree.Tree[K])(s).LowerBound(query)
+	return (*simdtree.Tree[K])(s).LowerBoundScalar(query)
 }
 
 func (s *scalarTree[K]) footprint() (f footprint) {
