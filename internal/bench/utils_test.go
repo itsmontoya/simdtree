@@ -2,12 +2,40 @@ package bench
 
 import (
 	"fmt"
+	"math/bits"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 	"unsafe"
 )
+
+func searchImplementations[K key]() (variants []implementation[K]) {
+	return append(binarySearches[K](), eytzingerImplementations[K]()...)
+}
+
+func eytzingerImplementations[K key]() (variants []implementation[K]) {
+	variants = append(variants, eytzingerImplementation[K]("eytzinger-go", false, 0))
+	if nativeEytzinger {
+		var item K
+		var width = unsafe.Sizeof(item)
+		variants = append(variants,
+			eytzingerImplementation[K]("eytzinger-arm64", true, 0),
+			eytzingerImplementation[K]("eytzinger-prefetch64", true, uint(bits.TrailingZeros(uint(64/width)))),
+			eytzingerImplementation[K]("eytzinger-prefetch128", true, uint(bits.TrailingZeros(uint(128/width)))),
+		)
+	}
+
+	return variants
+}
+
+func eytzingerImplementation[K key](name string, native bool, shift uint) (impl implementation[K]) {
+	impl.name = name
+	impl.build = func(keys []K) (index[K], error) {
+		return newEytzinger(keys, native, shift), nil
+	}
+	return impl
+}
 
 func binarySearches[K key]() (variants []implementation[K]) {
 	return []implementation[K]{

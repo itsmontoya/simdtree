@@ -2,10 +2,48 @@ package bench
 
 import (
 	"fmt"
+	"math/bits"
 	"math/rand/v2"
 	"slices"
 	"sort"
+	"unsafe"
 )
+
+const eytzingerAlignment = 128
+
+func makeAlignedKeys[K key](length int) (keys []K, reserved int) {
+	var item K
+	var width = int(unsafe.Sizeof(item))
+	var storage = make([]K, length+eytzingerAlignment/width-1)
+	var address = uintptr(unsafe.Pointer(&storage[0]))
+	var offset = int(-address&(eytzingerAlignment-1)) / width
+	return storage[offset : offset+length : offset+length], cap(storage)
+}
+
+func fillEytzinger[K key](storage, sorted []K, node uint, rank int) (next int) {
+	if node >= uint(len(storage)) {
+		return rank
+	}
+
+	rank = fillEytzinger(storage, sorted, node*2, rank)
+	storage[node] = sorted[rank]
+	return fillEytzinger(storage, sorted, node*2+1, rank+1)
+}
+
+func searchEytzingerGo[K key](keys []K, query K) (node uint) {
+	node = 1
+	for node < uint(len(keys)) {
+		var _, right = bits.Sub64(uint64(keys[node]), uint64(query), 0)
+		node = node*2 + uint(right)
+	}
+
+	return ancestorAfterLeft(node)
+}
+
+// The last left edge identifies the lowest ancestor that can bound the query.
+func ancestorAfterLeft(node uint) (parent uint) {
+	return node >> (bits.TrailingZeros(^node) + 1)
+}
 
 func seededRand(seed uint64) (rng *rand.Rand) {
 	return rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))

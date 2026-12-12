@@ -18,11 +18,11 @@ func BenchmarkSearch(b *testing.B) {
 	}
 
 	b.Run("key=uint32", func(b *testing.B) {
-		var r = runner[uint32]{options: o, implementations: binarySearches[uint32]()}
+		var r = runner[uint32]{options: o, implementations: searchImplementations[uint32]()}
 		r.run(b)
 	})
 	b.Run("key=uint64", func(b *testing.B) {
-		var r = runner[uint64]{options: o, implementations: binarySearches[uint64]()}
+		var r = runner[uint64]{options: o, implementations: searchImplementations[uint64]()}
 		r.run(b)
 	})
 }
