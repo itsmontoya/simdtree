@@ -344,3 +344,32 @@ The Intel Xeon 6975P-C GitHub VM ran Go 1.24.13 on Linux with GOMAXPROCS=1. Ten 
 AVX-512 led this sweep. The uint32 medians at 16 and 32 separators were close at 127.2 and 127.4 ns. The separate AVX2 run trailed the best linear medians. VM scheduling and separate processes limit small-difference claims. The x64 Eytzinger control uses portable Go without prefetch. Native guard-page, differential, feature-disabled, pure-Go, race and vet checks passed. All 1,280 lookup samples reported zero allocations. [Validation run](https://github.com/itsmontoya/simdtree/actions/runs/49015868331)
 
 The [workflow](.github/workflows/amd64.yml) records both command lines. Run it on an x64 runner or use the adjacent environment files to repeat each command. Compare the [default dispatch](benchmarks/poc-09/default/benchstat.txt) and [AVX2-only](benchmarks/poc-09/avx2/benchstat.txt) summaries. The smaller 1K case and independent point results are included in both.
+
+## POC-10 interleaved batches and concurrent readers
+
+The benchmark advances up to 32 independent queries by one level at a time in the width-16 directory. It compares linear scalar selection and NEON across separators. A hybrid uses NEON across independent queries at the shared root, then across separators on each divergent path. The common root lets one broadcast serve four 32-bit or two 64-bit queries. Short query vectors at the end use ordinary slot selection. The serial directory control calls the same slot kernel for one complete path at a time.
+
+The Apple M3 trials used ten repeats of 15 ms, one worker, 10M sparse keys and the same 131,072 mixed queries. The table reports medians in ns/query, including output writes and checksum work. Each batch-size link leads to the associated benchstat comparison against prefetched Eytzinger.
+
+| Batch | Key | Prefetched Eytzinger | Fused NEON serial | Directory serial | Interleaved scalar | Interleaved NEON | Hybrid |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [1](benchmarks/poc-10/batch-1/benchstat.txt) | uint32 | 75.69 | 84.36 | 106.85 | 121.20 | 135.55 | 128.50 |
+| 1 | uint64 | 86.83 | 163.90 | 181.00 | 158.85 | 185.45 | 198.80 |
+| [8](benchmarks/poc-10/batch-8/benchstat.txt) | uint32 | 66.30 | 86.37 | 111.70 | 90.97 | 61.02 | 59.25 |
+| 8 | uint64 | 86.66 | 164.45 | 177.65 | 105.60 | 78.32 | 85.34 |
+| [32](benchmarks/poc-10/batch-32/benchstat.txt) | uint32 | 65.34 | 80.01 | 108.85 | 89.02 | 54.30 | 52.23 |
+| 32 | uint64 | 101.25 | 175.85 | 192.25 | 100.85 | 77.07 | 83.36 |
+
+At batch 32 the hybrid processed 19.15M uint32 lookups/s and took 1.67 μs per batch. Interleaved NEON processed 12.98M uint64 lookups/s and took 2.47 μs per batch. These reduced time per query relative to prefetched Eytzinger by 20% and 24%, respectively (both p < 0.001). Several intervals are wide, including ±34% on the uint32 Eytzinger control. The hybrid's root treatment gave a small median advantage on uint32 and a regression on uint64 versus ordinary interleaved NEON. A single query pays for the window bookkeeping without independent paths to overlap. The batch variants remain experimental. [Raw batch timings](benchmarks/poc-10/batch-32/bench.txt)
+
+In separate concurrent point trials, moving from one to four workers and matching GOMAXPROCS raised fused NEON throughput from 12.09 to 44.74 million lookups/s for uint32 and from 6.07 to 26.21 million for uint64. Prefetched Eytzinger led at four workers, with 57.04 and 40.28 million lookups/s respectively. All 540 batch and concurrent samples reported zero allocations. [One worker](benchmarks/poc-10/parallel-1/benchstat.txt), [four workers](benchmarks/poc-10/parallel-4/benchstat.txt)
+
+Each environment file records its invocation. Repeat with batch sizes 1, 8 and 32 using a fresh directory each time.
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc10-b32 -tags simdtree_linear \
+  -bench '^BenchmarkSearch$/./././././^impl=(eytzinger-prefetch64|scalar-w16|neon-w16|levels-w16|interleaved-.*)$' \
+  -count=10 -benchtime=15ms -args -sizes=10000000 -modes=batch \
+  -patterns=mixed -distributions=sparse -queries=131072 -batch=32
+benchstat -filter '.unit:ns/query' -row '/key' -col '/impl' -ignore .fullname /tmp/simdtree-poc10-b32/bench.txt
+```

@@ -86,12 +86,16 @@ func (r *runner[K]) runQueries(b *testing.B, keys []K, mode string, generation t
 			}
 
 			var queryGeneration = time.Since(start)
+			var variants = r.implementations
+			if mode == "batch" {
+				variants = append(slices.Clip(variants), batchImplementations[K]()...)
+			}
 			var missLabel = ""
 			if w.missKind != "" {
 				missLabel = "/miss=" + w.missKind
 			}
 
-			for _, impl := range r.implementations {
+			for _, impl := range variants {
 				b.Run("impl="+impl.name+missLabel, func(b *testing.B) {
 					r.measureQueries(b, mode, impl, keys, w)
 					reportQuerySetup(b, w, generation, queryGeneration)
