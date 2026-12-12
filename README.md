@@ -1,6 +1,6 @@
 # SIMDTree
 
-SIMDTree is an experimental immutable search index for Go. It stores unsigned keys in contiguous breadth-first nodes and calculates child locations from separator positions. On ARM64 it uses NEON for lookup. Other architectures and `-tags=purego` use the portable Go traversal.
+SIMDTree is an experimental immutable search index for Go. It stores unsigned keys in contiguous breadth-first nodes and calculates child locations from separator positions. ARM64 uses NEON. AMD64 uses AVX2 or AVX-512F when the host supports the kernel and the configured node holds at least one full vector. Other configurations and `-tags=purego` use the portable Go traversal.
 
 Construct a tree from strictly increasing `uint32` or `uint64` keys. Named types with either underlying type also work. The tree owns the indexed keys and supports concurrent reads.
 
