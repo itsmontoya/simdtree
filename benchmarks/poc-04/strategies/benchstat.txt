@@ -1,0 +1,23 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+                                  │ benchmarks/poc-04/strategies/binary/bench.txt │ benchmarks/poc-04/strategies/borrow/bench.txt │ benchmarks/poc-04/strategies/linear/bench.txt │
+                                  │                    sec/op                     │        sec/op          vs base                │        sec/op          vs base                │
+point uint32 1000 scalar-w8                                           46.01n ± 0%            43.80n ± 12%   -4.80% (p=0.022 n=10)            32.02n ± 24%  -30.41% (p=0.000 n=10)
+point uint32 1000 scalar-w16                                          47.10n ± 0%            40.63n ±  0%  -13.74% (p=0.000 n=10)            31.08n ± 18%  -34.01% (p=0.000 n=10)
+point uint32 4194304 scalar-w8                                       117.80n ± 1%            96.42n ±  2%  -18.15% (p=0.000 n=10)            82.49n ±  1%  -29.97% (p=0.000 n=10)
+point uint32 4194304 scalar-w16                                      115.45n ± 2%            97.73n ±  0%  -15.34% (p=0.000 n=10)            72.74n ±  2%  -36.99% (p=0.000 n=10)
+point uint64 1000 scalar-w8                                           45.76n ± 1%            43.91n ±  0%   -4.06% (p=0.000 n=10)            32.41n ±  0%  -29.17% (p=0.000 n=10)
+point uint64 1000 scalar-w16                                          47.47n ± 0%            40.54n ±  0%  -14.60% (p=0.000 n=10)            30.74n ±  2%  -35.25% (p=0.000 n=10)
+point uint64 4194304 scalar-w8                                       130.70n ± 9%           105.50n ±  3%  -19.28% (p=0.000 n=10)            93.44n ±  5%  -28.50% (p=0.000 n=10)
+point uint64 4194304 scalar-w16                                      126.95n ± 7%           106.05n ±  7%  -16.46% (p=0.000 n=10)            82.86n ±  4%  -34.73% (p=0.000 n=10)
+chained uint32 1000 scalar-w8                                         45.59n ± 0%            48.55n ±  3%   +6.50% (p=0.001 n=10)            31.80n ±  1%  -30.25% (p=0.000 n=10)
+chained uint32 1000 scalar-w16                                        47.75n ± 0%            47.54n ±  0%   -0.45% (p=0.000 n=10)            29.97n ±  1%  -37.24% (p=0.001 n=10)
+chained uint32 4194304 scalar-w8                                     114.90n ± 1%           111.70n ±  3%   -2.79% (p=0.003 n=10)            77.75n ±  1%  -32.33% (p=0.000 n=10)
+chained uint32 4194304 scalar-w16                                    113.15n ± 1%           108.05n ±  7%   -4.51% (p=0.023 n=10)            72.17n ±  1%  -36.21% (p=0.000 n=10)
+chained uint64 1000 scalar-w8                                         45.83n ± 1%            47.52n ±  0%   +3.69% (p=0.000 n=10)            32.02n ±  0%  -30.14% (p=0.000 n=10)
+chained uint64 1000 scalar-w16                                        47.41n ± 0%            46.87n ±  0%   -1.16% (p=0.000 n=10)            29.88n ±  2%  -36.98% (p=0.000 n=10)
+chained uint64 4194304 scalar-w8                                      136.0n ± 4%            121.5n ± 26%  -10.73% (p=0.019 n=10)            101.6n ± 15%  -25.28% (p=0.002 n=10)
+chained uint64 4194304 scalar-w16                                    130.60n ± 7%           119.95n ±  4%   -8.15% (p=0.000 n=10)            87.35n ±  5%  -33.12% (p=0.000 n=10)
+geomean                                                               75.69n                 69.58n         -8.07%                           51.00n        -32.63%
