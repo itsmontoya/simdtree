@@ -30,6 +30,8 @@ On AMD64, test AVX2 with sign-bit bias on both operands to map unsigned order to
 
 Sweep 16, 32, 64, 128, 256, and 512 bytes of separators for both key types. Test logical fanouts 8, 16, 32, and 64 separately with their physical byte strides reported. Compare natural alignment with verified 64- and 128-byte base alignment. Use the same buffer format when isolating a kernel change. Compare pointer loads and arithmetic addressing at matching node widths if the comparison can account for extra pointer storage and allocation locality.
 
+POC-06 tests alignment by copying the same packed slab to an address with residue zero or 64 modulo 128. Node stride and child addressing stay identical. A scalar addressing control uses the original slab and an auxiliary machine-word array of first-child indices. Its extra lookup and retained bytes are measured together. An isolated NEON experiment compares the single accumulator with paired 32-byte loads and two independent accumulators before the same horizontal reduction. The tree continues to use the original fused traversal. [POC-06 results](BENCHMARKS.md#poc-06-homogeneous-widths-alignment-and-addressing)
+
 ## Layout experiments
 
 **Heterogeneous breadth-first.** Store level bases, widths, and node counts, with no child table. Within a level, use `child = nodeWithinLevel * fanoutAtLevel + slot`. Populate a left-packed prefix at the bottom. Compare constant, increasing, and decreasing widths on the same workloads. Record metadata bytes, instructions where supported, node visits, and padding. Fit an upper-level schedule on the exploratory workload and check it on separate sizes and query seeds.

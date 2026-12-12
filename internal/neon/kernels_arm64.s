@@ -77,6 +77,81 @@ slotDone64:
 	MOVD R11, slot+24(FP)
 	RET
 
+// The split comparison keeps one accumulator per vector in each 32-byte
+// load. Combine the accumulators before processing any remaining lanes.
+#define PAIR(lanes) \
+	VLD1.P 32(R9), [V1.lanes, V2.lanes]; \
+	VCMHI V1.lanes, V0.lanes, V1.lanes; \
+	VCMHI V2.lanes, V0.lanes, V2.lanes; \
+	VSUB V1.lanes, V3.lanes, V3.lanes; \
+	VSUB V2.lanes, V4.lanes, V4.lanes
+
+TEXT ·slotSplit32(SB), NOSPLIT, $0-32
+	MOVD keys+0(FP), R9
+	MOVD length+8(FP), R10
+	MOVWU query+16(FP), R4
+	MOVD ZR, R11
+	CMP $4, R10
+	BLO splitTail32
+	VDUP R4, V0.S4
+	VEOR V3.B16, V3.B16, V3.B16
+	CMP $8, R10
+	BLO splitSingle32
+	VEOR V4.B16, V4.B16, V4.B16
+splitPair32:
+	PAIR(S4)
+	SUB $8, R10
+	CMP $8, R10
+	BHS splitPair32
+	VADD V4.S4, V3.S4, V3.S4
+	CMP $4, R10
+	BLO splitReduce32
+splitSingle32:
+	STEP32
+splitReduce32:
+	REDUCE32
+splitTail32:
+	CBZ R10, splitDone32
+splitScalar32:
+	TAIL(MOVWU, 4)
+	BNE splitScalar32
+splitDone32:
+	MOVD R11, slot+24(FP)
+	RET
+
+TEXT ·slotSplit64(SB), NOSPLIT, $0-32
+	MOVD keys+0(FP), R9
+	MOVD length+8(FP), R10
+	MOVD query+16(FP), R4
+	MOVD ZR, R11
+	CMP $2, R10
+	BLO splitTail64
+	VDUP R4, V0.D2
+	VEOR V3.B16, V3.B16, V3.B16
+	CMP $4, R10
+	BLO splitSingle64
+	VEOR V4.B16, V4.B16, V4.B16
+splitPair64:
+	PAIR(D2)
+	SUB $4, R10
+	CMP $4, R10
+	BHS splitPair64
+	VADD V4.D2, V3.D2, V3.D2
+	CMP $2, R10
+	BLO splitReduce64
+splitSingle64:
+	STEP64
+splitReduce64:
+	REDUCE64
+splitTail64:
+	CBZ R10, splitDone64
+splitScalar64:
+	TAIL(MOVD, 8)
+	BNE splitScalar64
+splitDone64:
+	MOVD R11, slot+24(FP)
+	RET
+
 // R6 is the current node. R7 is its lane offset, R8 its live lane count, and
 // R12/R13 hold the best candidate and its presence across child visits.
 #define NODE(scale) \
