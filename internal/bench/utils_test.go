@@ -6,15 +6,24 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 )
 
-func standard[K key]() (variants []implementation[K]) {
-	return []implementation[K]{{
-		name: "stdlib",
-		build: func(keys []K) (index[K], error) {
-			return newSorted(keys), nil
+func binarySearches[K key]() (variants []implementation[K]) {
+	return []implementation[K]{
+		{
+			name: "stdlib",
+			build: func(keys []K) (index[K], error) {
+				return newSorted(keys), nil
+			},
 		},
-	}}
+		{
+			name: "branchless",
+			build: func(keys []K) (index[K], error) {
+				return newBranchless(keys), nil
+			},
+		},
+	}
 }
 
 func resultKey[K key](value K, ok bool) (encoded K) {
@@ -38,6 +47,13 @@ func reportFootprint(b *testing.B, f footprint, length int) {
 
 func reportLookups(b *testing.B, count uint64) {
 	b.ReportMetric(float64(count)/b.Elapsed().Seconds(), "lookups/s")
+}
+
+func reportQuerySetup[K key](b *testing.B, w workload[K], dataset, queries time.Duration) {
+	var item K
+	b.ReportMetric(float64(dataset.Nanoseconds()), "dataset-ns")
+	b.ReportMetric(float64(queries.Nanoseconds()), "query-setup-ns")
+	b.ReportMetric(float64(len(w.queries))*float64(unsafe.Sizeof(item)), "query-bytes")
 }
 
 func percentile(samples []int64, percent int) (value int64) {

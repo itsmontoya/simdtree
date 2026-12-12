@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"unsafe"
 )
 
 var benchmarkChecksum uint64
@@ -19,11 +18,11 @@ func BenchmarkSearch(b *testing.B) {
 	}
 
 	b.Run("key=uint32", func(b *testing.B) {
-		var r = runner[uint32]{options: o, implementations: standard[uint32]()}
+		var r = runner[uint32]{options: o, implementations: binarySearches[uint32]()}
 		r.run(b)
 	})
 	b.Run("key=uint64", func(b *testing.B) {
-		var r = runner[uint64]{options: o, implementations: standard[uint64]()}
+		var r = runner[uint64]{options: o, implementations: binarySearches[uint64]()}
 		r.run(b)
 	})
 }
@@ -95,10 +94,14 @@ func (r *runner[K]) runQueries(b *testing.B, keys []K, mode string, generation t
 			for _, impl := range r.implementations {
 				b.Run("impl="+impl.name+missLabel, func(b *testing.B) {
 					r.measureQueries(b, mode, impl, keys, w)
-					var item K
-					b.ReportMetric(float64(generation.Nanoseconds()), "dataset-ns")
-					b.ReportMetric(float64(queryGeneration.Nanoseconds()), "query-setup-ns")
-					b.ReportMetric(float64(len(w.queries))*float64(unsafe.Sizeof(item)), "query-bytes")
+					reportQuerySetup(b, w, generation, queryGeneration)
+				})
+			}
+
+			if mode == "point" {
+				b.Run("impl=stdlib-direct"+missLabel, func(b *testing.B) {
+					r.pointStandard(b, keys, w)
+					reportQuerySetup(b, w, generation, queryGeneration)
 				})
 			}
 		})
@@ -146,6 +149,36 @@ func (r *runner[K]) point(b *testing.B, idx index[K], queries []K) {
 
 	benchmarkChecksum = checksum
 	reportLookups(b, uint64(b.N))
+}
+
+func (r *runner[K]) pointStandard(b *testing.B, keys []K, w workload[K]) {
+	var idx = newSorted(keys)
+	if err := w.validate(idx.lowerBound); err != nil {
+		b.Fatal(err)
+	}
+
+	var (
+		pos      int
+		mask     = len(w.queries) - 1
+		checksum uint64
+	)
+
+	b.ReportAllocs()
+	for b.Loop() {
+		var rank, _ = slices.BinarySearch(idx.keys, w.queries[pos&mask])
+		var value K
+		var ok = rank < len(idx.keys)
+		if ok {
+			value = idx.keys[rank]
+		}
+
+		checksum += uint64(resultKey(value, ok))
+		pos++
+	}
+
+	benchmarkChecksum = checksum
+	reportLookups(b, uint64(b.N))
+	reportFootprint(b, idx.footprint(), len(keys))
 }
 
 func (r *runner[K]) chained(b *testing.B, idx index[K], w workload[K]) {

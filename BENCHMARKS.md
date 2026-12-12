@@ -63,7 +63,7 @@ benchstat /tmp/simdtree-poc01/bench.txt
 - `-distributions` accepts `sequential,uniform,clustered,sparse,skewed`. Sequential keys begin at zero. Uniform keys are independent full-width draws with duplicates discarded. The clustered generator spreads up to 16 narrow clusters across the domain. Sparse keys have fixed spacing across the domain. The skewed generator puts 90% of keys in approximately 1/32 of the domain at the standard sizes.
 - `-patterns` accepts `hit,miss,outside,mixed,sequential,hot,zipf`. Misses are uniform over missing values in the interior when gaps exist. For a dense domain the generator uses exterior misses and labels their kind in the result. The `outside` pattern forces exterior misses. Mixed traces contain equal hit and miss counts at even trace lengths. Hot traces put 90% of selections on a small, seeded set. Zipfian traces use exponent 1.2. Sequential traces start at the minimum and wrap at the last key.
 - `-queries` is a power-of-two trace length. The 4,096 default is for smoke runs. For principal large-working-set trials use a longer trace such as 131,072 and check that the visited index pages exceed the target cache capacity. Increase the trace to cover the full data set when measuring a global sequential sweep. Report query bytes and the chosen trace length alongside retained index bytes.
-- `-modes` accepts `point,chained,latency,batch,parallel,scan-short,scan-long,build`. Point lookups share an interface dispatch through the benchmark adapters. The direct standard-library control is a separate POC-02 comparison. Chained lookups decode each query with the preceding lookup result. Batch sizes and worker counts are set with `-batch` and `-workers`. Scan lengths are 16 and 1,024 keys, truncated to the data set size.
+- `-modes` accepts `point,chained,latency,batch,parallel,scan-short,scan-long,build`. Point lookups share an interface dispatch through the benchmark adapters. The `stdlib-direct` point control calls `slices.BinarySearch` from the benchmark loop. Chained lookups decode each query with the preceding lookup result. Batch sizes and worker counts are set with `-batch` and `-workers`. Scan lengths are 16 and 1,024 keys, truncated to the data set size.
 - `-seed` controls data and query generation. The default is 20261212. Datasets, oracle results, and validation happen outside timed lookup loops. The oracle compares lower-bound results against `slices.BinarySearch`. The build mode measures one owned index per operation. Its B/op measures total allocation per build. Retained bytes are structural estimates and exclude allocator size-class rounding.
 
 Point and chained lookup publish ns/op and lookups/s. Batch publishes ns/op per batch, ns/query, and lookups/s. Parallel distributes deterministic query ordinals across fixed workers and reports aggregate throughput. Scan ns/key includes lower-bound startup. Latency mode reports the p50, p95, and p99 of the latest 16,384 or fewer clock-inclusive samples and a separately measured median clock floor. To force a fixed sample count use `-benchtime=16384x -args -modes=latency`. The order and checksum work are shared between implementations within each mode. Use `benchstat -col /impl` to compare variants in the same file once they are available.
@@ -73,3 +73,44 @@ Point and chained lookup publish ns/op and lookups/s. Batch publishes ns/op per 
 The [workload run](benchmarks/poc-01/workloads/bench.txt) exercised 70 cases across two key widths, five distributions, and seven query patterns. The [mode run](benchmarks/poc-01/modes/bench.txt) exercised all eight measurement modes for both widths. On the 1K-key fixture, the sorted adapter retained 4,024 bytes for `uint32` and 8,024 bytes for `uint64`. The lookup modes reported zero B/op and allocations/op. The two latency samples used 1,024 operations apiece and reported a 41 ns median timer floor. The mode run used four read workers with `GOMAXPROCS=1` to exercise the parallel harness.
 
 The [ten-repeat point run](benchmarks/poc-01/repeated/bench.txt) produced medians from 12.30 to 13.13 ns/op on this one small uniform fixture, with confidence intervals from ±5% to ±61%. These are harness smoke measurements on the standard-library adapter. The [benchstat output](benchmarks/poc-01/repeated/benchstat.txt) and the environment files retain the variability and invocation details for reproduction.
+
+## POC-02 binary search controls
+
+Both baselines copy the same sorted input and return the least key at or above the query. The branch-minimized loop uses the borrow from unsigned subtraction to advance the interval base by either zero or half the remaining width. The possible rank stays between the base and the end of the remaining interval, inclusive. When one stored key remains, one final comparison selects its rank or the following rank. The ARM64 compiler emits `SUBS`, `NGC`, `AND`, and `ADD` to move the base for both widths. Loop, bounds, and result checks still branch. The `stdlib-direct` point loop eliminates adapter dispatch and calls the same compiled `slices.BinarySearch` function. [ARM64 compiler excerpts](benchmarks/poc-02/arm64-assembly.txt)
+
+Both adapters retained one copied key slice and its header. All measured point and chained variants reported zero B/op and zero allocs/op. The following are Apple M3 medians in ns per lookup, measured using Go 1.27.2, `GOMAXPROCS=1`, ten repetitions, and a target duration of 20 ms per sample.
+
+| Mixed point workload | Keys | Width | Standard library | Direct standard library | Branch-minimized |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Uniform | 1,000 | 32 bit | 34.63 | 34.68 | 12.25 |
+| Uniform | 1,000 | 64 bit | 35.91 | 34.38 | 11.97 |
+| Uniform | 32,768 | 32 bit | 54.12 | 52.77 | 20.78 |
+| Uniform | 32,768 | 64 bit | 66.78 | 65.50 | 34.92 |
+| Sparse | 1,048,576 | 32 bit | 110.75 | 107.05 | 82.75 |
+| Sparse | 1,048,576 | 64 bit | 125.4 | 120.6 | 112.3 |
+| Sparse | 4,194,304 | 32 bit | 146.6 | 144.0 | 123.0 |
+| Sparse | 4,194,304 | 64 bit | 283.2 | 276.9 | 247.8 |
+
+On the uniform datasets, branch minimization reduced median time by 47–68% for random hits, interior misses, and mixed queries, and 4–38% for sequential queries. Its advantage narrowed for the larger sparse fixtures. At 4.2M `uint64` keys it reduced median time by 12.5% relative to the standard adapter. The differences at 4.2M `uint32` keys and 1M `uint64` keys were statistically inconclusive at the default benchstat threshold. Direct standard-library calls recorded up to 8% lower medians in the main point comparisons. [Uniform workloads](benchmarks/poc-02/workloads/benchstat.txt), [Cache sweep](benchmarks/poc-02/cache-sweep/benchstat.txt)
+
+The dependency-chained measurements reverse the ranking at 4.2M sparse keys. Standard and branch-minimized medians were 134.6 and 185.2 ns for `uint32`, and 280.2 and 439.6 ns for `uint64`. Chaining the queries made the branch-minimized variant 38–57% slower than the standard variant at that size. At 1,000 keys the chained branch-minimized variant led by 14–19%. The workload, width, and dependency between calls materially affect the ranking. Both controls carry forward to tree comparisons. [Dependency-chained comparison](benchmarks/poc-02/chained/benchstat.txt)
+
+At 1,000 keys, reducing the mixed uniform query trace from 32,768 to 4,096 dropped standard-library medians from 34.63 and 35.91 ns to 14.80 and 15.99 ns for `uint32` and `uint64`, respectively. Branch-minimized medians stayed near 12 ns. The short trace repeats query histories more often, which makes the comparison sensitive to trace length. Hardware counters were unavailable to identify the cause. [Short trace comparison](benchmarks/poc-02/short-trace/benchstat.txt)
+
+Each comparison has adjacent raw output and an environment record. To reproduce the cache sweep and extract the lookup time comparison, run the following commands.
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc02-cache \
+  -count=10 -benchtime=20ms -args -sizes=1000,16384,32768,1048576,4194304 \
+  -modes=point -distributions=sparse -patterns=mixed -queries=131072
+benchstat -filter '.unit:ns/op' -col /impl -row '/key,/keys,/access' \
+  -ignore .fullname /tmp/simdtree-poc02-cache/bench.txt
+```
+
+Use Go's slash-separated `-bench` matcher to build a single variant per process while preserving the fixture. This example selects the branch-minimized `uint64` case at the largest size above.
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc02-branchless \
+  -bench '^BenchmarkSearch$/^key=uint64$/^keys=4194304$/^dist=sparse$/^mode=point$/^access=mixed$/^impl=branchless$' \
+  -count=10 -benchtime=20ms -args -sizes=4194304 -distributions=sparse -queries=131072
+```

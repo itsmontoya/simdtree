@@ -1,0 +1,50 @@
+go version go1.27.2 darwin/arm64
+Compiler listing from go test -c -gcflags='github.com/itsmontoya/simdtree/internal/bench=-S'
+Search interval updates and direct standard-library calls
+
+github.com/itsmontoya/simdtree/internal/bench.(*branchless[go.shape.uint32]).lowerBoundRank STEXT dupok size=208 align=0x0 args=0x18 locals=0x8 funcid=0x0
+	0x0020 00032 (internal/bench/branchless.go:32)	MOVWU	R2, R4
+	0x0024 00036 (internal/bench/branchless.go:28)	MOVD	ZR, R5
+	0x002c 00044 (internal/bench/branchless.go:28)	JMP	92
+	0x0040 00064 (internal/bench/branchless.go:32)	MOVWU	(R1)(R6<<2), R6
+	0x0044 00068 (internal/bench/branchless.go:34)	SUB	R3>>1, R3, R7
+	0x0048 00072 (internal/bench/branchless.go:32)	SUBS	R4, R6, R6
+	0x004c 00076 (internal/bench/branchless.go:32)	NGC	ZR, R6
+	0x0050 00080 (internal/bench/branchless.go:33)	AND	R3>>1, R6, R6
+	0x0054 00084 (internal/bench/branchless.go:33)	ADD	R5, R6, R5
+	0x0058 00088 (internal/bench/branchless.go:28)	MOVD	R7, R3
+	0x005c 00092 (internal/bench/branchless.go:28)	CMP	$1, R3
+	0x0060 00096 (internal/bench/branchless.go:28)	BLE	116
+	0x0064 00100 (internal/bench/branchless.go:30)	ADD	R3>>1, R5, R6
+	0x0068 00104 (internal/bench/branchless.go:32)	CMP	R6, R0
+	0x006c 00108 (internal/bench/branchless.go:32)	BHI	64
+	0x0070 00112 (internal/bench/branchless.go:32)	JMP	160
+	0x00a0 00160 (internal/bench/branchless.go:32)	CALL	runtime.panicBounds(SB)
+	0x00a4 00164 (internal/bench/branchless.go:32)	HINT	$0
+	0x00a8 00168 (internal/bench/branchless.go:32)	NOP
+
+github.com/itsmontoya/simdtree/internal/bench.(*branchless[go.shape.uint64]).lowerBoundRank STEXT dupok size=192 align=0x0 args=0x18 locals=0x8 funcid=0x0
+	0x0020 00032 (internal/bench/branchless.go:28)	MOVD	ZR, R4
+	0x0028 00040 (internal/bench/branchless.go:28)	JMP	88
+	0x003c 00060 (internal/bench/branchless.go:32)	MOVD	(R1)(R5<<3), R5
+	0x0040 00064 (internal/bench/branchless.go:34)	SUB	R3>>1, R3, R6
+	0x0044 00068 (internal/bench/branchless.go:32)	SUBS	R2, R5, R5
+	0x0048 00072 (internal/bench/branchless.go:32)	NGC	ZR, R5
+	0x004c 00076 (internal/bench/branchless.go:33)	AND	R3>>1, R5, R5
+	0x0050 00080 (internal/bench/branchless.go:33)	ADD	R4, R5, R4
+	0x0054 00084 (internal/bench/branchless.go:28)	MOVD	R6, R3
+	0x0058 00088 (internal/bench/branchless.go:28)	CMP	$1, R3
+	0x005c 00092 (internal/bench/branchless.go:28)	BLE	112
+	0x0060 00096 (internal/bench/branchless.go:30)	ADD	R3>>1, R4, R5
+	0x0064 00100 (internal/bench/branchless.go:32)	CMP	R5, R0
+	0x0068 00104 (internal/bench/branchless.go:32)	BHI	60
+	0x006c 00108 (internal/bench/branchless.go:32)	JMP	152
+	0x0098 00152 (internal/bench/branchless.go:32)	CALL	runtime.panicBounds(SB)
+	0x009c 00156 (internal/bench/branchless.go:32)	HINT	$0
+	0x00a0 00160 (internal/bench/branchless.go:32)	NOP
+
+github.com/itsmontoya/simdtree/internal/bench.(*runner[go.shape.uint64]).pointStandard STEXT dupok size=656 align=0x0 args=0x70 locals=0xc8 funcid=0x0
+	0x01ac 00428 (internal/bench/benchmark_test.go:168)	CALL	slices.BinarySearch[go.shape.[]go.shape.uint64,go.shape.uint64](SB)
+
+github.com/itsmontoya/simdtree/internal/bench.(*runner[go.shape.uint32]).pointStandard STEXT dupok size=656 align=0x0 args=0x70 locals=0xc8 funcid=0x0
+	0x01b0 00432 (internal/bench/benchmark_test.go:168)	CALL	slices.BinarySearch[go.shape.[]go.shape.uint32,go.shape.uint32](SB)
