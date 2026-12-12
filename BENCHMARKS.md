@@ -373,3 +373,32 @@ GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc10-b32 -tags simdtree_line
   -patterns=mixed -distributions=sparse -queries=131072 -batch=32
 benchstat -filter '.unit:ns/query' -row '/key' -col '/impl' -ignore .fullname /tmp/simdtree-poc10-b32/bench.txt
 ```
+
+## POC-11 ordered access
+
+The packed tree seeks along one path and walks qualifying subtrees in order, stopping when the caller breaks or its buffer fills. The experimental leaf index duplicates the last key of every nonfinal 16-key leaf in a directory. Every seventeenth boundary moves up one level recursively, so each boundary appears once in the directory. Unsigned strict-less selection routes equality to the owning leaf. A scan then copies contiguous keys.
+
+The M3 ran ten repeats per case on 10 million sparse keys with Go 1.27.2 and one worker. Each scan used one of 8,192 deterministic existing starts and wrote exactly 16 or 1,024 keys. The chained point control used 131,072 mixed queries. Times include seeking.
+
+| Median per operation | Sorted | Packed width 16 | Sorted leaves |
+| --- | ---: | ---: | ---: |
+| 16 keys, uint32 | 101.30 ns | 118.10 ns | 77.52 ns |
+| 16 keys, uint64 | 113.55 ns | 128.40 ns | 87.95 ns |
+| 1,024 keys, uint32 | 271.7 ns | 2,145.5 ns | 277.9 ns |
+| 1,024 keys, uint64 | 535.1 ns | 2,227.5 ns | 618.9 ns |
+| Chained point, uint32 | 235.60 ns | 89.45 ns | 115.90 ns |
+| Chained point, uint64 | 270.8 ns | 167.8 ns | 173.0 ns |
+| Build, uint32 | 1.397 ms | 4.974 ms | 2.195 ms |
+| Build, uint64 | 2.855 ms | 6.304 ms | 4.864 ms |
+
+Sorted leaves led short scans. For long scans the sorted array tied statistically on uint32 and led on uint64. The directory raised structural retention from 4.00 to 4.25 and 8.00 to 8.50 B/key. The packed point medians were lower, with wide uint32 confidence intervals. The experimental leaf and sorted controls assume validated input, while packed construction checks ordering. [Buffer scans](benchmarks/poc-11/buffer/benchstat.txt), [point results](benchmarks/poc-11/chained/benchstat.txt), [construction and preliminary iterator run](benchmarks/poc-11/scans/benchstat.txt)
+
+The preliminary packed scan used a range loop over From, writing one value per iteration and breaking at capacity. That adapter allocated three times per scan. The final Scan adapter passes a bounded writer directly to the traversal. All 120 final scan trials and all 60 point trials reported zero allocations. Each directory includes raw output and environment flags. Reproduce the buffer run as follows.
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc11-buffer \
+  -bench '^BenchmarkSearch$/././././^impl=(stdlib|neon-w16|leaf-w16)$' \
+  -benchtime=20ms -count=10 -args -sizes=10000000 -distributions=sparse \
+  -modes=scan-short,scan-long -queries=8192
+benchstat -filter '.unit:ns/op' -row '/mode,/key' -col '/impl' -ignore .fullname /tmp/simdtree-poc11-buffer/bench.txt
+```

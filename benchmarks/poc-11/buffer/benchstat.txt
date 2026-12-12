@@ -1,0 +1,11 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+                  │    stdlib     │              leaf-w16               │               neon-w16                │
+                  │    sec/op     │   sec/op     vs base                │    sec/op     vs base                 │
+scan-short uint32   101.30n ±  4%   77.52n ± 4%  -23.47% (p=0.000 n=10)   118.10n ± 2%   +16.58% (p=0.000 n=10)
+scan-short uint64   113.55n ± 10%   87.95n ± 3%  -22.55% (p=0.000 n=10)   128.40n ± 2%   +13.08% (p=0.001 n=10)
+scan-long uint32     271.7n ±  7%   277.9n ± 5%        ~ (p=0.218 n=10)   2145.5n ± 3%  +689.66% (p=0.000 n=10)
+scan-long uint64     535.1n ± 12%   618.9n ± 1%  +15.68% (p=0.001 n=10)   2227.5n ± 2%  +316.32% (p=0.000 n=10)
+geomean              202.2n         185.1n        -8.49%                   518.8n       +156.58%

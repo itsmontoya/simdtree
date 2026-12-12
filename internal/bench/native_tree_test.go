@@ -20,3 +20,7 @@ func (n *nativeTree[K]) lowerBound(query K) (value K, ok bool) {
 func (n *nativeTree[K]) footprint() (f footprint) {
 	return (*scalarTree[K])(n).footprint()
 }
+
+func (n *nativeTree[K]) scan(start K, dst []K) (count int) {
+	return (*simdtree.Tree[K])(n).Scan(start, dst)
+}

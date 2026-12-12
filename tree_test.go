@@ -11,6 +11,61 @@ import (
 	"unsafe"
 )
 
+func Test_Tree_From(t *testing.T) {
+	t.Run("uint32", checkIteration[uint32])
+	t.Run("uint64", checkIteration[uint64])
+}
+
+func checkIteration[K Key](t *testing.T) {
+	var empty Tree[K]
+	if len(slices.Collect(empty.All())) != 0 {
+		t.Fatal("zero tree yielded keys")
+	}
+	var maximum = ^K(0)
+	for _, n := range []int{0, 1, 15, 17, 89, 273, 1003} {
+		var keys = make([]K, n)
+		for i := range keys {
+			keys[i] = K(i * 3)
+		}
+
+		if n > 0 {
+			keys[n-1] = maximum
+		}
+		for _, width := range []int{1, 2, 7, 16, 128} {
+			var tree, err = NewTree(keys, width)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(slices.Collect(tree.All()), keys) {
+				t.Fatalf("length %d width %d: incorrect full traversal", n, width)
+			}
+			for _, start := range []K{0, 1, 3, 6, 18, 255, maximum - 1, maximum} {
+				var rank, _ = slices.BinarySearch(keys, start)
+				var buf [17]K
+				var copied = tree.Scan(start, buf[:])
+				if !slices.Equal(buf[:copied], keys[rank:min(rank+len(buf), n)]) || tree.Scan(start, nil) != 0 {
+					t.Fatalf("length %d width %d start %d: incorrect scan", n, width, start)
+				}
+				var seq = tree.From(start)
+				var count int
+				for key := range seq {
+					if rank+count >= n || key != keys[rank+count] {
+						t.Fatalf("length %d width %d start %d unexpected key %d", n, width, start, key)
+					}
+					count++
+					if count == 5 {
+						break
+					}
+				}
+
+				if count != min(n-rank, 5) || !slices.Equal(slices.Collect(seq), keys[rank:]) {
+					t.Fatalf("length %d width %d start %d: incorrect suffix", n, width, start)
+				}
+			}
+		}
+	}
+}
+
 func TestNewTree(t *testing.T) {
 	var cases = []struct {
 		name  string

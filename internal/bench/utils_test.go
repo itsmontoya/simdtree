@@ -16,6 +16,9 @@ import (
 
 func searchImplementations[K key]() (variants []implementation[K]) {
 	variants = append(binarySearches[K](), eytzingerImplementations[K]()...)
+	variants = append(variants, implementation[K]{name: "leaf-w16", build: func(keys []K) (index[K], error) {
+		return newLeafTree(keys), nil
+	}})
 	for _, width := range []int{2, 4, 7, 8, 15, 16, 31, 32, 63, 64, 128} {
 		variants = append(variants, implementation[K]{
 			name: fmt.Sprintf("scalar-w%d", width),
