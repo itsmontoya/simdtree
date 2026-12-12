@@ -1,0 +1,24 @@
+Width 16
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+               │   neon-w16   │             levels-w16             │
+               │    sec/op    │   sec/op     vs base               │
+uint32 point     113.9n ± 27%   123.9n ± 5%       ~ (p=0.123 n=10)
+uint32 chained   120.9n ±  6%   130.5n ± 8%  +7.99% (p=0.006 n=10)
+uint64 point     191.3n ±  3%   184.7n ± 7%       ~ (p=0.160 n=10)
+uint64 chained   190.5n ±  2%   188.8n ± 2%       ~ (p=0.403 n=10)
+geomean          149.7n         154.1n       +2.98%
+Width 32
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+               │   neon-w32   │             levels-w32              │
+               │    sec/op    │    sec/op     vs base               │
+uint32 point     119.8n ± 12%   107.8n ± 12%       ~ (p=0.050 n=10)
+uint32 chained   111.8n ±  7%   119.7n ±  8%       ~ (p=0.089 n=10)
+uint64 point     199.2n ±  2%   198.3n ±  1%       ~ (p=0.424 n=10)
+uint64 chained   206.7n ±  2%   201.7n ±  1%  -2.44% (p=0.002 n=10)
+geomean          153.3n         150.7n        -1.64%

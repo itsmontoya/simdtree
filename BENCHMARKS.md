@@ -272,3 +272,39 @@ GOMAXPROCS=1 SIMDTREE_BENCH_PACKAGE=. sh scripts/benchmark.sh /tmp/simdtree-poc0
 GOMAXPROCS=1 SIMDTREE_BENCH_PACKAGE=./internal/neon sh scripts/benchmark.sh /tmp/simdtree-poc06-reduction \
   -bench '^BenchmarkSlotReduction$' -count=10 -benchtime=30ms
 ```
+
+## POC-07 variable-width levels
+
+The directory variants each use the same per-node NEON slot kernel, lower-bound rules, arithmetic child index, and slab construction. The controls use one repeated width of 8, 16, or 32 separators. Variable schedules use 8→16→32 and 32→16→8, plus 8→16 and 32→16 to vary the root alone while repeating 16 below it. The last configured width repeats in every remaining level. The packed controls use fused NEON or linear scalar traversal. [Directory layout](ARCHITECTURE.md#layout-experiments)
+
+The Apple M3 sweep used 1,000, 4,194,304, and 10,000,000 sparse keys of each type, identical mixed traces of 131,072 queries, ten 20 ms repetitions, and `GOMAXPROCS=1`. The holdout used 10,000,000 clustered keys and seed 20261217. The table selects the lowest observed median in each group at 10,000,000 keys. Times are ns/query. [Sparse raw runs and statistics](benchmarks/poc-07/sweep), [clustered holdout](benchmarks/poc-07/holdout)
+
+| Distribution | Key type | Track | Lowest variable median | Lowest homogeneous directory median | Lowest packed tree median | Hinted Eytzinger |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Sparse | uint32 | Point | 113.30 | 99.89 (16) | 83.85 (NEON 16) | 63.34 |
+| Sparse | uint32 | Chained | 107.20 | 102.75 (32) | 81.47 (NEON 32) | 122.10 |
+| Sparse | uint64 | Point | 166.20 | 164.90 (16) | 125.90 (scalar 16) | 73.84 |
+| Sparse | uint64 | Chained | 185.90 | 170.80 (16) | 125.60 (scalar 16) | 149.40 |
+| Clustered | uint32 | Point | 81.48 | 81.63 (16) | 60.94 (NEON 16) | 51.85 |
+| Clustered | uint32 | Chained | 91.68 | 88.35 (32) | 66.63 (scalar 16) | 91.37 |
+| Clustered | uint64 | Point | 123.30 | 118.55 (16) | 79.75 (scalar 16) | 66.53 |
+| Clustered | uint64 | Chained | 128.90 | 125.25 (16) | 78.69 (scalar 16) | 111.35 |
+
+The 32→16 schedule had the lowest variable median in every 10M-key row. Its clustered `uint32` point median was statistically indistinguishable from constant width 16 (p = 0.723). Constant-width directories had lower medians in the other rows. Packed homogeneous trees led the chained comparisons at 10M, and prefetched Eytzinger led point lookups there. The measurements give no consistent latency advantage to varying width by level. Keep the variable schedules as benchmark controls. [Sparse benchstat](benchmarks/poc-07/sweep/benchstat.txt), [holdout benchstat](benchmarks/poc-07/holdout/benchstat.txt)
+
+A separate sparse run used the `simdtree_neon_slot` build so both the packed and homogeneous-directory controls called the same per-node kernel. At width 16 the directory increased the `uint32` chained median from 120.9 to 130.5 ns/query (p = 0.006). At width 32 it reduced the `uint64` chained median from 206.7 to 201.7 ns/query (p = 0.002). The other six pairs were inconclusive in benchstat. The matched comparison includes the forms of Go traversal and their bounds checks, alongside the directory access itself. The fused controls use a distinct traversal and measure the combined effect. [Matched per-node results](benchmarks/poc-07/matched-slot/benchstat.txt)
+
+The directory uses 24 B per populated level and a 48 B index header on this host. At 10M keys the measured schedules populated five to eight levels and retained the key payload plus 168–240 B. The 32→16 schedule retained 40,000,192 B with `uint32` and 80,000,192 B with `uint64`. Its directory occupied 144 B. Its root starts at key index zero, and its second level starts at key index 32 with a stride of 64 B or 128 B for the two key types. The final node stores only its live lanes, yielding 100% lane occupancy at every size. All 2,360 lookup samples reported zero allocations. [Raw memory and allocation measurements](benchmarks/poc-07/sweep/bench.txt)
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc07-sweep \
+  -tags=simdtree_linear \
+  -bench '^BenchmarkSearch$/^key=(uint32|uint64)$/^keys=(1000|4194304|10000000)$/^dist=sparse$/^mode=(point|chained)$/^access=mixed$/^impl=(stdlib|eytzinger-go|eytzinger-prefetch64|scalar-w(16|32)|neon-w(16|32)|levels-w.*)$' \
+  -count=10 -benchtime=20ms -args -sizes=1000,4194304,10000000 \
+  -modes=point,chained -distributions=sparse -patterns=mixed -queries=131072
+benchstat -filter '.unit:ns/op' -table /dist -row '/key,/keys,/mode' \
+  -col '/impl@(levels-w16 levels-w8 levels-w32 levels-w8-16-32 levels-w32-16-8 levels-w8-16 levels-w32-16 neon-w16 neon-w32 scalar-w16 scalar-w32 eytzinger-go eytzinger-prefetch64 stdlib)' \
+  -ignore .fullname /tmp/simdtree-poc07-sweep/bench.txt
+```
+
+The [holdout environment](benchmarks/poc-07/holdout/environment.txt) and [matched-slot environment](benchmarks/poc-07/matched-slot/environment.txt) preserve the exact argument lists for those runs.
