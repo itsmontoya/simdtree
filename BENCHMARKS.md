@@ -47,3 +47,29 @@ Where a host grants PMU access, collect cycles, retired instructions, cache and 
 Keep raw benchmark output and a sanitized environment record with the command, benchmark selection, Go compiler and flags, architecture and CPU features, code revision, and any known power or thermal conditions. The laptop has heterogeneous cores; do not claim core affinity unless it was observed or enforced. Interleave independent process runs of engine variants where practical. Use at least ten samples per principal comparison, summarize with `benchstat`, and report the median, uncertainty and statistically inconclusive outcomes. Retain unsuccessful results alongside the best configurations. [benchstat documentation](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat)
 
 The initial matrix is standard binary search, branch-minimized binary search, Eytzinger, prefetched Eytzinger, homogeneous scalar and SIMD multiway, heterogeneous SIMD, and recursively blocked SIMD. Each stage adds one controlled comparison before expanding the matrix. The final review answers the brief using native-host results and records any gaps in the evidence.
+
+## POC-01 harness
+
+The suite lives in `internal/bench`. Go 1.24 or later is required. Pass Go benchmark flags before `-args` and fixture selections after it. This command records unmodified Go benchmark output and a separate environment file with no host name or machine identifier.
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc01 \
+  -count=10 -benchtime=30ms -args -sizes=1000 -modes=point \
+  -patterns=hit,miss,mixed -distributions=uniform
+benchstat /tmp/simdtree-poc01/bench.txt
+```
+
+- `-sizes` accepts comma-separated key counts. Both widths run for each count. The default is 1,000. Select 100M and other expensive cases explicitly and write each run to a fresh directory.
+- `-distributions` accepts `sequential,uniform,clustered,sparse,skewed`. Sequential keys begin at zero. Uniform keys are independent full-width draws with duplicates discarded. The clustered generator spreads up to 16 narrow clusters across the domain. Sparse keys have fixed spacing across the domain. The skewed generator puts 90% of keys in approximately 1/32 of the domain at the standard sizes.
+- `-patterns` accepts `hit,miss,outside,mixed,sequential,hot,zipf`. Misses are uniform over missing values in the interior when gaps exist. For a dense domain the generator uses exterior misses and labels their kind in the result. The `outside` pattern forces exterior misses. Mixed traces contain equal hit and miss counts at even trace lengths. Hot traces put 90% of selections on a small, seeded set. Zipfian traces use exponent 1.2. Sequential traces start at the minimum and wrap at the last key.
+- `-queries` is a power-of-two trace length. The 4,096 default is for smoke runs. For principal large-working-set trials use a longer trace such as 131,072 and check that the visited index pages exceed the target cache capacity. Increase the trace to cover the full data set when measuring a global sequential sweep. Report query bytes and the chosen trace length alongside retained index bytes.
+- `-modes` accepts `point,chained,latency,batch,parallel,scan-short,scan-long,build`. Point lookups share an interface dispatch through the benchmark adapters. The direct standard-library control is a separate POC-02 comparison. Chained lookups decode each query with the preceding lookup result. Batch sizes and worker counts are set with `-batch` and `-workers`. Scan lengths are 16 and 1,024 keys, truncated to the data set size.
+- `-seed` controls data and query generation. The default is 20261212. Datasets, oracle results, and validation happen outside timed lookup loops. The oracle compares lower-bound results against `slices.BinarySearch`. The build mode measures one owned index per operation. Its B/op measures total allocation per build. Retained bytes are structural estimates and exclude allocator size-class rounding.
+
+Point and chained lookup publish ns/op and lookups/s. Batch publishes ns/op per batch, ns/query, and lookups/s. Parallel distributes deterministic query ordinals across fixed workers and reports aggregate throughput. Scan ns/key includes lower-bound startup. Latency mode reports the p50, p95, and p99 of the latest 16,384 or fewer clock-inclusive samples and a separately measured median clock floor. To force a fixed sample count use `-benchtime=16384x -args -modes=latency`. The order and checksum work are shared between implementations within each mode. Use `benchstat -col /impl` to compare variants in the same file once they are available.
+
+### POC-01 smoke results
+
+The [workload run](benchmarks/poc-01/workloads/bench.txt) exercised 70 cases across two key widths, five distributions, and seven query patterns. The [mode run](benchmarks/poc-01/modes/bench.txt) exercised all eight measurement modes for both widths. On the 1K-key fixture, the sorted adapter retained 4,024 bytes for `uint32` and 8,024 bytes for `uint64`. The lookup modes reported zero B/op and allocations/op. The two latency samples used 1,024 operations apiece and reported a 41 ns median timer floor. The mode run used four read workers with `GOMAXPROCS=1` to exercise the parallel harness.
+
+The [ten-repeat point run](benchmarks/poc-01/repeated/bench.txt) produced medians from 12.30 to 13.13 ns/op on this one small uniform fixture, with confidence intervals from ±5% to ±61%. These are harness smoke measurements on the standard-library adapter. The [benchstat output](benchmarks/poc-01/repeated/benchstat.txt) and the environment files retain the variability and invocation details for reproduction.

@@ -1,0 +1,103 @@
+package bench
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func standard[K key]() (variants []implementation[K]) {
+	return []implementation[K]{{
+		name: "stdlib",
+		build: func(keys []K) (index[K], error) {
+			return newSorted(keys), nil
+		},
+	}}
+}
+
+func resultKey[K key](value K, ok bool) (encoded K) {
+	if ok {
+		return value ^ K(0x9e3779b9)
+	}
+
+	return ^K(0)
+}
+
+func reportFootprint(b *testing.B, f footprint, length int) {
+	b.ReportMetric(float64(f.bytes), "retained-bytes")
+	b.ReportMetric(float64(f.bytes)/float64(length), "retained-B/key")
+	if f.depth > 0 {
+		b.ReportMetric(float64(f.depth), "levels")
+	}
+	if f.storedLanes > 0 {
+		b.ReportMetric(float64(f.usedLanes)/float64(f.storedLanes), "lane-occupancy")
+	}
+}
+
+func reportLookups(b *testing.B, count uint64) {
+	b.ReportMetric(float64(count)/b.Elapsed().Seconds(), "lookups/s")
+}
+
+func percentile(samples []int64, percent int) (value int64) {
+	var rank = (len(samples)*percent + 99) / 100
+	return samples[rank-1]
+}
+
+func timerMedian() (median int64) {
+	var samples [2048]int64
+	for i := range samples {
+		var start = time.Now()
+		samples[i] = time.Since(start).Nanoseconds()
+	}
+
+	slices.Sort(samples[:])
+	return percentile(samples[:], 50)
+}
+
+func batchLookup[K key](idx index[K]) (lookup func(queries, values []K, found []bool)) {
+	if optimized, ok := idx.(batchIndex[K]); ok {
+		return optimized.lookupBatch
+	}
+
+	return func(queries, values []K, found []bool) {
+		for i, query := range queries {
+			values[i], found[i] = idx.lowerBound(query)
+		}
+	}
+}
+
+func validateBatches[K key](
+	w workload[K], values []K, found []bool, lookup func(queries, values []K, found []bool),
+) (err error) {
+	var size = len(values)
+	for start := 0; start < len(w.queries); start += size {
+		lookup(w.queries[start:start+size], values, found)
+		for i, value := range values {
+			var want = w.expected[start+i]
+			if found[i] != want.ok || (found[i] && value != want.value) {
+				return fmt.Errorf("batch result %d: got (%d, %t), want (%d, %t)",
+					start+i, value, found[i], want.value, want.ok)
+			}
+		}
+	}
+
+	return nil
+}
+
+func parseChoices[T ~string](raw, label string, valid []T) (choices []T, err error) {
+	for _, part := range strings.Split(raw, ",") {
+		var choice = T(strings.TrimSpace(part))
+		if !slices.Contains(valid, choice) {
+			return nil, fmt.Errorf("invalid %s value %q", label, choice)
+		}
+		choices = append(choices, choice)
+	}
+
+	return choices, nil
+}
+
+func isPowerOfTwo(n int) (ok bool) {
+	return n > 0 && n&(n-1) == 0
+}

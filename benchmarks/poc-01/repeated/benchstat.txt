@@ -1,0 +1,13 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+                                                                                      │ benchmarks/poc-01/repeated/bench.txt │
+                                                                                      │                sec/op                │
+Search/key=uint32/keys=1000/dist=uniform/mode=point/access=hit/impl=stdlib                                      13.13n ± 61%
+Search/key=uint32/keys=1000/dist=uniform/mode=point/access=miss/impl=stdlib/miss=gap                            12.60n ±  5%
+Search/key=uint32/keys=1000/dist=uniform/mode=point/access=mixed/impl=stdlib/miss=gap                           12.98n ± 16%
+Search/key=uint64/keys=1000/dist=uniform/mode=point/access=hit/impl=stdlib                                      12.87n ± 20%
+Search/key=uint64/keys=1000/dist=uniform/mode=point/access=miss/impl=stdlib/miss=gap                            12.30n ±  7%
+Search/key=uint64/keys=1000/dist=uniform/mode=point/access=mixed/impl=stdlib/miss=gap                           12.38n ± 30%
+geomean                                                                                                         12.70n
