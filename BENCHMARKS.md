@@ -308,3 +308,26 @@ benchstat -filter '.unit:ns/op' -table /dist -row '/key,/keys,/mode' \
 ```
 
 The [holdout environment](benchmarks/poc-07/holdout/environment.txt) and [matched-slot environment](benchmarks/poc-07/matched-slot/environment.txt) preserve the exact argument lists for those runs.
+
+## POC-08 fixed and recursive subtree blocks
+
+The experiment holds the width-16 logical tree, unsigned NEON slot search, and one 32-bit physical offset per node constant across three placements. Mapped BFS retains level order. Fixed blocks emit a root and its children together, then pack the frontier subtrees left to right. Recursive blocks split the remaining height in half, recursively packing the upper part followed by each lower subtree. Binary van Emde Boas (vEB) applies the same recursive rule to a binary heap and uses scalar comparisons. Each mapping covers only live keys. Construction temporarily retains the source breadth-first layout.
+
+The Apple M3 run used Go 1.27.2, one Go processor, ten 20 ms repetitions and 131,072 mixed sparse queries. These are medians in ns/query at 10M keys. The directory columns use fixed width 16 and the 32→16 schedule. [Full statistics including 1K](benchmarks/poc-08/sweep/benchstat.txt), [raw results](benchmarks/poc-08/sweep/bench.txt)
+
+| Key | Mode | Mapped BFS | Fixed block | Recursive | Binary vEB | Directory 16 | Directory 32→16 | Fused 16 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| uint32 | Point | 149.30 | 160.30 | 145.65 | 198.45 | 109.50 | 108.90 | 100.30 |
+| uint32 | Chained | 152.55 | 158.55 | 188.50 | 236.55 | 117.60 | 118.00 | 98.53 |
+| uint64 | Point | 221.30 | 229.70 | 216.20 | 233.90 | 178.30 | 181.65 | 157.45 |
+| uint64 | Chained | 223.0 | 230.4 | 220.8 | 276.8 | 181.8 | 188.9 | 159.2 |
+
+Recursive placement improved over fixed blocks by 6–9% in independent point loops and 4% for chained uint64. Chained uint32 had a higher recursive median and an inconclusive difference (p = 0.055). None of the recursive multiway comparisons with mapped BFS reached significance. The simpler fused layout led all mapped variants. Keep mapping-based packing experimental. PMU data was unavailable to attribute differences to cache or TLB behavior. [Fixed versus recursive](benchmarks/poc-08/sweep/packing-benchstat.txt)
+
+At 10M keys the width-16 mapping occupies 2,500,000 bytes. The binary mapping occupies 40,000,000 bytes. Each adds a 64-byte header to the mapping and key payload. All 640 lookup samples reported zero allocations.
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc08 -tags=simdtree_linear -bench '^BenchmarkSearch$/^key=(uint32|uint64)$/^keys=(1000|10000000)$/^dist=sparse$/^mode=(point|chained)$/^access=mixed$/^impl=(eytzinger-prefetch64|neon-w16|levels-w16|levels-w32-16|mapped-w16|blocked-w16|recursive-w16|veb)$' -count=10 -benchtime=20ms -args -sizes=1000,10000000 -modes=point,chained -distributions=sparse -patterns=mixed -queries=131072
+benchstat -filter '.unit:ns/op' -row '/key,/keys,/mode' -col '/impl@(mapped-w16 blocked-w16 recursive-w16 veb levels-w16 levels-w32-16 neon-w16 eytzinger-prefetch64)' -ignore .fullname /tmp/simdtree-poc08/bench.txt
+benchstat -filter '.unit:ns/op' -row '/key,/keys,/mode' -col '/impl@(blocked-w16 recursive-w16)' -ignore .fullname /tmp/simdtree-poc08/bench.txt
+```
