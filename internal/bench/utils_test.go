@@ -9,6 +9,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/itsmontoya/simdtree/internal/avx"
 	"github.com/itsmontoya/simdtree/internal/neon"
 )
 
@@ -22,11 +23,15 @@ func searchImplementations[K key]() (variants []implementation[K]) {
 				return idx, err
 			},
 		})
+		var kernel = avx.Name[K](width)
 		if neon.Available {
+			kernel = "neon"
+		}
+		if kernel != "" {
 			variants = append(variants, implementation[K]{
-				name: fmt.Sprintf("neon-w%d", width),
+				name: fmt.Sprintf("%s-w%d", kernel, width),
 				build: func(keys []K) (index[K], error) {
-					var idx, err = newNEONTree(keys, width)
+					var idx, err = newNativeTree(keys, width)
 					return idx, err
 				},
 			})

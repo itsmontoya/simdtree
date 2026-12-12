@@ -3,6 +3,7 @@ package simdtree
 import (
 	"unsafe"
 
+	"github.com/itsmontoya/simdtree/internal/avx"
 	"github.com/itsmontoya/simdtree/internal/neon"
 )
 
@@ -54,6 +55,16 @@ func (t *Tree[K]) Contains(query K) (ok bool) {
 func (t *Tree[K]) LowerBound(query K) (value K, ok bool) {
 	if neon.Available {
 		return neon.LowerBound(t.keys, t.length, t.width, t.nodes, query)
+	}
+
+	if avx.Available() {
+		var index = avx.Search(t.keys[:t.length], t.width, query)
+		switch {
+		case index == t.length:
+			return value, false
+		case index >= 0:
+			return t.keys[index], true
+		}
 	}
 
 	return t.LowerBoundScalar(query)
