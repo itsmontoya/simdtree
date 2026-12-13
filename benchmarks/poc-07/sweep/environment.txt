@@ -1,0 +1,44 @@
+Command arguments (one per line)
+go
+test
+./internal/bench
+-run
+^$
+-bench
+^BenchmarkSearch$
+-benchmem
+-tags=simdtree_linear
+-bench
+^BenchmarkSearch$/^key=(uint32|uint64)$/^keys=(1000|4194304|10000000)$/^dist=sparse$/^mode=(point|chained)$/^access=mixed$/^impl=(stdlib|eytzinger-go|eytzinger-prefetch64|scalar-w(16|32)|neon-w(16|32)|levels-w.*)$
+-count=10
+-benchtime=20ms
+-args
+-sizes=1000,4194304,10000000
+-modes=point,chained
+-distributions=sparse
+-patterns=mixed
+-queries=131072
+
+Environment
+Darwin 25.5.0
+ProductName:		macOS
+ProductVersion:		26.5.2
+BuildVersion:		25F84
+hw.optional.neon: unavailable
+hw.optional.avx2_0: unavailable
+hw.optional.avx512f: unavailable
+hw.cachelinesize: unavailable
+go version go1.27.2 darwin/arm64
+{
+	"CGO_ENABLED": "1",
+	"GOAMD64": "",
+	"GOARCH": "arm64",
+	"GOARM64": "v8.0",
+	"GOEXPERIMENT": "",
+	"GOFLAGS": "",
+	"GOOS": "darwin"
+}
+GOMAXPROCS=1
+GODEBUG=default
+c23266794f040d68f0d9881cafce54a7707b93c9
+Worktree has local changes

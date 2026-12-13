@@ -33,7 +33,131 @@ func searchImplementations[K key]() (variants []implementation[K]) {
 		}
 	}
 
+	return append(variants, levelTreeImplementations[K]()...)
+}
+
+func levelTreeImplementations[K key]() (variants []implementation[K]) {
+	var schedules = []struct {
+		name   string
+		widths []int
+	}{
+		{name: "levels-w8", widths: []int{8}},
+		{name: "levels-w16", widths: []int{16}},
+		{name: "levels-w32", widths: []int{32}},
+		{name: "levels-w8-16-32", widths: []int{8, 16, 32}},
+		{name: "levels-w32-16-8", widths: []int{32, 16, 8}},
+		{name: "levels-w8-16", widths: []int{8, 16}},
+		{name: "levels-w32-16", widths: []int{32, 16}},
+	}
+
+	for _, schedule := range schedules {
+		variants = append(variants, implementation[K]{
+			name: schedule.name,
+			build: func(keys []K) (index[K], error) {
+				var idx, err = newLevelTree(keys, schedule.widths)
+				return idx, err
+			},
+		})
+	}
+
 	return variants
+}
+
+func makeLevelDirectory(length int, widths []int) (levels []treeLevel, err error) {
+	if len(widths) == 0 {
+		return nil, fmt.Errorf("level tree requires a width schedule")
+	}
+	for _, width := range widths {
+		if width < 1 || width > 128 {
+			return nil, fmt.Errorf("level tree width %d is outside [1, 128]", width)
+		}
+	}
+
+	var entries [bits.UintSize]treeLevel
+	levels = entries[:0]
+	var nodes = 1
+	for base := 0; base < length; {
+		var width = widths[min(len(levels), len(widths)-1)]
+		var remaining = length - base
+		// The final level can stop partway through its available child slots.
+		var count = min(nodes, (remaining-1)/width+1)
+		levels = append(levels, treeLevel{base: base, width: width, nodes: count})
+		base += min(remaining, count*width)
+		nodes = count * (width + 1)
+	}
+
+	var directory = make([]treeLevel, len(levels))
+	copy(directory, levels)
+	return directory, nil
+}
+
+func checkLevelTrees[K key](t *testing.T) {
+	var maxKey = ^K(0)
+	var signBoundary = maxKey/2 + 1
+	var queries = []K{0, 1, 2, 3, signBoundary - 1, signBoundary, signBoundary + 1, maxKey - 1, maxKey}
+	var rng = seededRand(7107)
+	for range 64 {
+		queries = append(queries, K(rng.Uint64()))
+	}
+
+	var datasets = [][]K{nil, {0}, {maxKey}, {0, 1, signBoundary, maxKey}}
+	for _, n := range []int{7, 19, 63, 73, 81, 82, 153, 511, 1000} {
+		var keys, err = makeKeys[K](n, uniform, uint64(n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		datasets = append(datasets, keys)
+	}
+
+	for _, widths := range [][]int{{1}, {8}, {8, 16, 32}, {32, 16, 8}, {8, 16}, {32, 16}, {2, 128, 1}, {128, 1}} {
+		for _, keys := range datasets {
+			var tree, err = newLevelTree(keys, widths)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, query := range queries {
+				checkLevelTreeKey(t, tree, keys, query)
+			}
+
+			for _, query := range keys {
+				checkLevelTreeKey(t, tree, keys, query)
+				if query < maxKey {
+					checkLevelTreeKey(t, tree, keys, query+1)
+				}
+			}
+		}
+	}
+}
+
+func checkLevelTreeKey[K key](t *testing.T, tree *levelTree[K], keys []K, query K) {
+	t.Helper()
+	var rank, _ = slices.BinarySearch(keys, query)
+	var want K
+	if rank < len(keys) {
+		want = keys[rank]
+	}
+	if got, ok := tree.lowerBound(query); got != want || ok != (rank < len(keys)) {
+		t.Fatalf("levels %v, %d keys, query %d: got (%d, %t), want (%d, %t)",
+			tree.levels, len(keys), query, got, ok, want, rank < len(keys))
+	}
+}
+
+func checkLevelTreeAllocations[K key](t *testing.T) {
+	var keys, err = makeKeys[K](4096, sparse, 7107)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tree *levelTree[K]
+	if tree, err = newLevelTree(keys, []int{8, 16, 32}); err != nil {
+		t.Fatal(err)
+	}
+	var query = keys[len(keys)/2] - 1
+	var allocs = testing.AllocsPerRun(1000, func() {
+		tree.lowerBound(query)
+	})
+	if allocs != 0 {
+		t.Fatalf("lookup allocated %v times per call", allocs)
+	}
 }
 
 func eytzingerImplementations[K key]() (variants []implementation[K]) {
@@ -89,6 +213,9 @@ func reportFootprint(b *testing.B, f footprint, length int) {
 	b.ReportMetric(float64(f.bytes)/float64(length), "retained-B/key")
 	if f.strideBytes > 0 {
 		b.ReportMetric(float64(f.strideBytes), "stride-B")
+	}
+	if f.directoryBytes > 0 {
+		b.ReportMetric(float64(f.directoryBytes), "directory-B")
 	}
 	if f.depth > 0 {
 		b.ReportMetric(float64(f.depth), "levels")
