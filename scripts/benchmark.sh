@@ -32,6 +32,7 @@ fi
     go version
     go env -json GOOS GOARCH GOARM64 GOAMD64 GOFLAGS GOEXPERIMENT CGO_ENABLED
     printf 'GOMAXPROCS=%s\n' "${GOMAXPROCS:-default}"
+    printf 'GOMEMLIMIT=%s\n' "${GOMEMLIMIT:-default}"
     printf 'GODEBUG=%s\n' "${GODEBUG:-default}"
     git rev-parse HEAD
     if [ -n "$(git status --porcelain)" ]; then
