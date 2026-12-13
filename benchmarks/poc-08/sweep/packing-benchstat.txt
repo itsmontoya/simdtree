@@ -1,0 +1,15 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+                        │ blocked-w16  │            recursive-w16            │
+                        │    sec/op    │    sec/op     vs base               │
+uint32 1000 point         34.29n ±  0%   34.34n ±  0%       ~ (p=0.469 n=10)
+uint32 1000 chained       37.52n ±  0%   37.56n ±  2%       ~ (p=0.287 n=10)
+uint32 10000000 point     160.3n ± 39%   145.7n ±  5%  -9.14% (p=0.000 n=10)
+uint32 10000000 chained   158.5n ±  4%   188.5n ± 22%       ~ (p=0.055 n=10)
+uint64 1000 point         40.41n ±  2%   40.19n ±  1%       ~ (p=0.739 n=10)
+uint64 1000 chained       42.17n ±  1%   42.05n ±  1%       ~ (p=0.494 n=10)
+uint64 10000000 point     229.7n ±  1%   216.2n ±  3%  -5.88% (p=0.001 n=10)
+uint64 10000000 chained   230.4n ±  3%   220.8n ±  3%  -4.21% (p=0.001 n=10)
+geomean                   85.85n         85.50n        -0.40%

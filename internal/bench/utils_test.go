@@ -33,7 +33,24 @@ func searchImplementations[K key]() (variants []implementation[K]) {
 		}
 	}
 
-	return append(variants, levelTreeImplementations[K]()...)
+	variants = append(variants, levelTreeImplementations[K]()...)
+	for _, layout := range []struct {
+		name   string
+		width  int
+		height int
+	}{
+		{"mapped-w16", 16, 1},
+		{"blocked-w16", 16, 2},
+		{"recursive-w16", 16, 0},
+		{"veb", 1, 0},
+	} {
+		variants = append(variants, implementation[K]{name: layout.name, build: func(keys []K) (index[K], error) {
+			var tree, err = newPackedTree(keys, layout.width, layout.height)
+			return tree, err
+		}})
+	}
+
+	return variants
 }
 
 func levelTreeImplementations[K key]() (variants []implementation[K]) {
@@ -296,4 +313,50 @@ func parseChoices[T ~string](raw, label string, valid []T) (choices []T, err err
 
 func isPowerOfTwo(n int) (ok bool) {
 	return n > 0 && n&(n-1) == 0
+}
+
+func checkPackedTree[K key](t *testing.T) {
+	for _, size := range []int{0, 1, 2, 7, 16, 17, 33, 288, 289, 305, 1025, 6401, 87013} {
+		var keys, err = makeKeys[K](size, uniform, 17)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if size > 0 && size%2 == 1 {
+			keys[size-1] = ^K(0)
+		}
+		for _, width := range []int{1, 3, 16} {
+			var source *levelTree[K]
+			if source, err = newLevelTree(keys, []int{width}); err != nil {
+				t.Fatal(err)
+			}
+			for _, height := range []int{0, 1, 2} {
+				var tree *packedTree[K]
+				if tree, err = newPackedTree(keys, width, height); err != nil {
+					t.Fatal(err)
+				}
+				var occupied = make([]bool, size)
+				for node, offset := range tree.offsets {
+					for i := range min(width, size-node*width) {
+						var pos = int(offset) + i
+						if occupied[pos] || tree.keys[pos] != source.keys[node*width+i] {
+							t.Fatalf("width %d height %d node %d invalid physical lane %d", width, height, node, pos)
+						}
+						occupied[pos] = true
+					}
+				}
+
+				for _, query := range append(slices.Clone(keys), 0, ^K(0), ^K(0)/2, 1) {
+					var value, ok = tree.lowerBound(query)
+					var rank, _ = slices.BinarySearch(keys, query)
+					if ok != (rank < size) || (ok && value != keys[rank]) {
+						t.Fatalf("width %d height %d size %d query %d got (%d,%t), want rank %d", width, height, size, query, value, ok, rank)
+					}
+				}
+
+				if allocs := testing.AllocsPerRun(100, func() { tree.lowerBound(1) }); allocs != 0 {
+					t.Fatal(allocs)
+				}
+			}
+		}
+	}
 }
