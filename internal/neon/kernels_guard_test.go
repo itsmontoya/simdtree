@@ -43,6 +43,9 @@ func checkGuardPage[K key](t *testing.T) {
 			if got := Slot(keys, query); got != want {
 				t.Fatalf("slot(%d), width %d = %d, want %d", query, width, got, want)
 			}
+			if got := splitSlot(keys, query); got != want {
+				t.Fatalf("split slot(%d), width %d = %d, want %d", query, width, got, want)
+			}
 			var value, ok = LowerBound(keys, width, width, 1, query)
 			if want == width {
 				if value != 0 || ok {

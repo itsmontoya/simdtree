@@ -1,6 +1,10 @@
 package bench
 
-import "github.com/itsmontoya/simdtree"
+import (
+	"unsafe"
+
+	"github.com/itsmontoya/simdtree"
+)
 
 func newScalarTree[K key](keys []K, width int) (s *scalarTree[K], err error) {
 	var t *simdtree.Tree[K]
@@ -19,8 +23,10 @@ func (s *scalarTree[K]) lowerBound(query K) (value K, ok bool) {
 
 func (s *scalarTree[K]) footprint() (f footprint) {
 	var stats = (*simdtree.Tree[K])(s).Stats()
+	var item K
 	return footprint{
 		bytes:       stats.RetainedBytes,
+		strideBytes: stats.NodeWidth * int(unsafe.Sizeof(item)),
 		depth:       stats.Depth,
 		usedLanes:   uint64(stats.UsedLanes),
 		storedLanes: uint64(stats.StoredLanes),

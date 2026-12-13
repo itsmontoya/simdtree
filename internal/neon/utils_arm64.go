@@ -44,6 +44,12 @@ func slot32(keys unsafe.Pointer, length int, query uint32) (slot int)
 func slot64(keys unsafe.Pointer, length int, query uint64) (slot int)
 
 //go:noescape
+func slotSplit32(keys unsafe.Pointer, length int, query uint32) (slot int)
+
+//go:noescape
+func slotSplit64(keys unsafe.Pointer, length int, query uint64) (slot int)
+
+//go:noescape
 func lowerBound32(keys unsafe.Pointer, length, width, nodes int, query uint32) (value uint32, ok bool)
 
 //go:noescape

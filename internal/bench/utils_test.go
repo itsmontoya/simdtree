@@ -14,7 +14,7 @@ import (
 
 func searchImplementations[K key]() (variants []implementation[K]) {
 	variants = append(binarySearches[K](), eytzingerImplementations[K]()...)
-	for _, width := range []int{2, 4, 8, 16, 32, 64, 128} {
+	for _, width := range []int{2, 4, 7, 8, 15, 16, 31, 32, 63, 64, 128} {
 		variants = append(variants, implementation[K]{
 			name: fmt.Sprintf("scalar-w%d", width),
 			build: func(keys []K) (index[K], error) {
@@ -87,6 +87,9 @@ func resultKey[K key](value K, ok bool) (encoded K) {
 func reportFootprint(b *testing.B, f footprint, length int) {
 	b.ReportMetric(float64(f.bytes), "retained-bytes")
 	b.ReportMetric(float64(f.bytes)/float64(length), "retained-B/key")
+	if f.strideBytes > 0 {
+		b.ReportMetric(float64(f.strideBytes), "stride-B")
+	}
 	if f.depth > 0 {
 		b.ReportMetric(float64(f.depth), "levels")
 	}

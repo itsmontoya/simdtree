@@ -223,3 +223,52 @@ benchstat -filter '.unit:ns/op AND /impl:/^neon-/' \
   -row '/mode,/key,/keys,/impl' -ignore .fullname \
   /tmp/simdtree-poc05-slot/bench.txt /tmp/simdtree-poc05-fused/bench.txt
 ```
+
+## POC-06 homogeneous widths, alignment, and addressing
+
+The Apple M3 sweep used Go 1.27.2, `GOMAXPROCS=1`, 131,072 mixed queries on sparse keys, ten repetitions per case and a 20 ms target per repetition. The fused NEON loop and `simdtree_linear` scalar reference used the same packed nodes. The sweep included strides of 16, 32, 64, 128, 256 and 512 bytes for each key type, plus logical fanouts of 8, 16, 32 and 64. The corresponding strides for those fanouts were 28, 60, 124 and 252 bytes for `uint32`, and 56, 120, 248 and 504 bytes for `uint64`. The shared width list also measured 8 bytes for `uint32` and 1,024 bytes for `uint64`. The table lists the number of separators and the lowest observed median ns/query within the requested strides and fanouts. [Raw width sweep](benchmarks/poc-06/sweep/bench.txt), [benchstat](benchmarks/poc-06/sweep/benchstat.txt)
+
+| Key type | Keys | Track | Lowest linear median | Lowest NEON median | Fastest separate baseline |
+| --- | ---: | --- | ---: | ---: | ---: |
+| uint32 | 1,000 | Point | 32 / 27.77 | 31 / 24.28 | Go Eytzinger / 8.09 |
+| uint32 | 1,000 | Chained | 31 or 32 / 27.18 | 32 / 29.00 | Go Eytzinger / 22.48 |
+| uint32 | 4,194,304 | Point | 31 / 69.83 | 32 / 63.31 | Hinted Eytzinger / 27.53 |
+| uint32 | 4,194,304 | Chained | 31 / 69.34 | 16 / 66.04 | Hinted Eytzinger / 57.30 |
+| uint32 | 10,000,000 | Point | 32 / 83.51 | 32 / 72.84 | Hinted Eytzinger / 60.84 |
+| uint32 | 10,000,000 | Chained | 32 / 86.29 | 16 / 82.03 | Hinted Eytzinger / 121.05 |
+| uint64 | 1,000 | Point | 32 / 27.02 | 31 / 32.80 | Go Eytzinger / 8.47 |
+| uint64 | 1,000 | Chained | 32 / 26.78 | 15 / 35.74 | Go Eytzinger / 20.91 |
+| uint64 | 4,194,304 | Point | 16 / 82.57 | 16 / 89.25 | Hinted Eytzinger / 55.07 |
+| uint64 | 4,194,304 | Chained | 16 / 84.24 | 8 / 93.31 | Hinted Eytzinger / 107.35 |
+| uint64 | 10,000,000 | Point | 16 / 117.70 | 16 / 158.25 | Hinted Eytzinger / 73.64 |
+| uint64 | 10,000,000 | Chained | 16 / 128.45 | 16 / 151.20 | Hinted Eytzinger / 158.10 |
+
+At 10M chained `uint32` keys, fused NEON widths 16 and 32 were statistically indistinguishable in the first sweep at 82.03 and 82.23 ns/query (p = 1.000). An independent query seed measured 81.34 and 78.98 ns/query, respectively. Width 32 merits carrying forward for that workload. At width 128, the tree dropped to four populated levels and climbed to 168.1 ns/query. Widths 16 and 32 had six and five levels, respectively. Each of those 10M `uint32` layouts used 100% of stored lanes and retained 40,000,048 bytes on this host. The fastest 10M `uint64` tree used linear width 16 in both runs, at 128.45 and 138.3 ns/query chained. It had six levels, 100% occupancy and 80,000,048 retained bytes. [Confirmation run](benchmarks/poc-06/confirmation/benchstat.txt), [raw stride, depth and retention metrics](benchmarks/poc-06/sweep/bench.txt)
+
+Power-of-two fanout changes node stride and tree shape while the generic kernel still uses its existing child arithmetic. On 10M chained `uint32` keys, fused widths 15 and 31 took 102.90 and 118.05 ns/query, compared with 82.03 and 82.23 ns/query for widths 16 and 32. The 63-separator linear `uint32` tree did improve its adjacent pair, at 108.0 ns/query versus 114.7 for width 64. None of the power-of-two fanouts had the lowest observed chained median at 10M, and the experiment provides no separate timing for a shift-based child computation. [Width sweep statistics](benchmarks/poc-06/sweep/benchstat.txt)
+
+### Matched controls
+
+The separate alignment and addressing experiments both used 131,072 shuffled hit/gap queries on equally spaced keys and dependency-chained traversal. Each variant ran ten 20 ms repetitions. The alignment experiment kept the stride and NEON kernel fixed. Every naturally allocated slab observed in this run already had residue zero modulo 128. Explicit 128-byte alignment produced the same residue. The explicit 64-byte variant deliberately used residue 64 modulo 128 to distinguish the placements. Either explicit variant retained 124 extra bytes for `uint32` and 120 for `uint64`. At 10M keys with a 128-byte stride, natural, 64-only and explicit 128-byte placements took 77.53, 113.95 and 76.94 ns/query for `uint32`, and 138.2, 188.0 and 140.9 ns/query for `uint64`. The 64-only placement regressed by 47% and 36% (p < 0.001 in both cases). Differences between explicit 128-byte and natural at that stride were inconclusive. All 64-byte stride cases also put successive nodes at alternating residues, so the base address alone cannot make every node 128-byte aligned. [Alignment statistics](benchmarks/poc-06/alignment/benchstat.txt), [recorded address residues and slack](benchmarks/poc-06/alignment/bench.txt)
+
+The addressing control used the same key slab and linear separator selection. It replaced the first-child calculation with a machine-word index load and added the selected slot. At 10M keys and width 16, the table raised latency from 88.56 to 108.20 ns/query for `uint32` and from 106.1 to 132.7 ns/query for `uint64`. The 625,000 entries occupied 5,000,000 bytes plus a 32-byte wrapper on this host. This is an end-to-end comparison of arithmetic and an index table with an extra entry load and wrapper. Instruction latency and other pointer layouts require separate measurements. [Addressing statistics](benchmarks/poc-06/addressing/benchstat.txt), [raw retention metrics](benchmarks/poc-06/addressing/bench.txt)
+
+The slot microbenchmark used a single resident node and ten 30 ms repetitions. The split NEON variant loads two vectors together and accumulates their counts independently before combining them for the horizontal reduction. At 512 bytes it reduced median selection time from 17.59 to 10.34 ns for `uint32` and from 17.52 to 10.09 ns for `uint64`. At 64 and 128 bytes it reduced medians by 13–19% across the two key types. At 32 bytes it was inconclusive for `uint32` and 5.3% slower for `uint64`. This tests slot selection alone. The split kernel is an experimental control and the full-tree results above use the original fused traversal. Every timed lookup and slot sample reported zero allocations. [Reduction statistics](benchmarks/poc-06/reduction/benchstat.txt), [raw reduction run](benchmarks/poc-06/reduction/bench.txt)
+
+### Reproduce
+
+Each directory contains the command arguments and environment. The primary and supplemental invocations are below. Benchmark summaries filter on `.unit:ns/op`. Use `-col /impl -row '/mode,/key,/keys'` for the width sweep and confirmation.
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc06-sweep \
+  -tags=simdtree_linear \
+  -bench '^BenchmarkSearch$/^key=(uint32|uint64)$/^keys=(1000|4194304|10000000)$/^dist=sparse$/^mode=(point|chained)$/^access=mixed$/^impl=(stdlib|eytzinger-go|eytzinger-prefetch64|scalar-w(2|4|7|8|15|16|31|32|63|64|128)|neon-w(2|4|7|8|15|16|31|32|63|64|128))$' \
+  -count=10 -benchtime=20ms -args -sizes=1000,4194304,10000000 \
+  -modes=point,chained -distributions=sparse -patterns=mixed -queries=131072
+GOMAXPROCS=1 SIMDTREE_BENCH_PACKAGE=. sh scripts/benchmark.sh /tmp/simdtree-poc06-alignment \
+  -tags=simdtree_linear -bench '^BenchmarkNodeAlignment$' -count=10 -benchtime=20ms
+GOMAXPROCS=1 SIMDTREE_BENCH_PACKAGE=. sh scripts/benchmark.sh /tmp/simdtree-poc06-addressing \
+  -tags=simdtree_linear -bench '^BenchmarkChildAddress$' -count=10 -benchtime=20ms
+GOMAXPROCS=1 SIMDTREE_BENCH_PACKAGE=./internal/neon sh scripts/benchmark.sh /tmp/simdtree-poc06-reduction \
+  -bench '^BenchmarkSlotReduction$' -count=10 -benchtime=30ms
+```
