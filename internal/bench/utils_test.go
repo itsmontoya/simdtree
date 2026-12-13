@@ -5,6 +5,7 @@ import (
 	"math/bits"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unsafe"
@@ -363,5 +364,77 @@ func checkPackedTree[K key](t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func batchImplementations[K key]() (variants []implementation[K]) {
+	for _, name := range []string{"interleaved-scalar", "interleaved-neon", "interleaved-hybrid"} {
+		if name != "interleaved-scalar" && !neon.Available {
+			continue
+		}
+		variants = append(variants, implementation[K]{name: name, build: func(keys []K) (index[K], error) {
+			return newInterleaved(keys, name != "interleaved-scalar", name == "interleaved-hybrid")
+		}})
+	}
+	return variants
+}
+
+func checkInterleaved[K key](t *testing.T) {
+	for _, impl := range batchImplementations[K]() {
+		t.Run(impl.name, func(t *testing.T) {
+			for _, n := range []int{0, 1, 15, 16, 17, 288, 289, 4097} {
+				var keys, err = makeKeys[K](n, uniform, 319)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if n%2 != 0 {
+					keys[n-1] = ^K(0)
+				}
+				var idx index[K]
+				if idx, err = impl.build(keys); err != nil {
+					t.Fatal(err)
+				}
+				var lookup = batchLookup(idx)
+				var queries [69]K
+				var rng = seededRand(901)
+				for i := range queries {
+					queries[i] = K(rng.Uint64())
+					if i%2 == 0 && n > 0 {
+						queries[i] = keys[i%n]
+					}
+				}
+
+				queries[1], queries[2], queries[3] = 0, ^K(0), ^K(0)
+				var check = func() {
+					var values [69]K
+					var found [69]bool
+					for length := 0; length <= len(queries); length++ {
+						lookup(queries[:length], values[:length], found[:length])
+						for i, q := range queries[:length] {
+							var rank, _ = slices.BinarySearch(keys, q)
+							if found[i] != (rank < n) || (found[i] && values[i] != keys[rank]) {
+								t.Errorf("n=%d length=%d query=%d got %d, %t", n, length, q, values[i], found[i])
+								return
+							}
+						}
+					}
+				}
+				var wg sync.WaitGroup
+				for range 3 {
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						check()
+					}()
+				}
+
+				wg.Wait()
+				var values [69]K
+				var found [69]bool
+				if allocs := testing.AllocsPerRun(100, func() { lookup(queries[:], values[:], found[:]) }); allocs != 0 {
+					t.Fatalf("got %g allocs/batch", allocs)
+				}
+			}
+		})
 	}
 }
