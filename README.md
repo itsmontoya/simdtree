@@ -58,3 +58,5 @@ GOMAXPROCS=1 go test ./internal/bench -run '^$' -tags simdtree_linear \
 ```
 
 The [architecture review](EXPERIMENTS.md) summarizes the tradeoffs, including the 100M-key M3 trial where width-32 linear scalar search led both key types in the matched comparison. See the [implementation](ARCHITECTURE.md), [benchmark protocol and raw results](BENCHMARKS.md), and [prior art](RESEARCH.md) for details.
+
+The [map, B-tree and B+ tree comparison](BENCHMARKS.md#poc-13-native-map-b-tree-and-b-tree) covers exact membership, ordered reads, build time and retained heap from 1K to 100M keys.

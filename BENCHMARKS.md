@@ -427,3 +427,69 @@ GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-large -tags simdtree_linear \
   -queries=524288 -seed=20261217 -patterns=mixed -modes=chained
 benchstat -filter '.unit:ns/op' -row '/key,/keys' -col /impl -ignore .fullname /tmp/simdtree-large/bench.txt
 ```
+
+## POC-13 native map, B-tree and B+ tree
+
+The comparison uses a pre-sized Go `map[K]struct{}`, [Google BTreeG v1.1.3](https://pkg.go.dev/github.com/google/btree@v1.1.3) at degree 32, and [dmitrydikun/bptree v0.2.0](https://pkg.go.dev/github.com/dmitrydikun/bptree@v0.2.0) at order 64. The external packages are test dependencies. The B+ tree stores an interface slot for every value even with an empty struct payload. Its memory figure applies to that implementation and node order. The packed tree uses 16 or 32 separators with linear scalar or fused NEON traversal.
+
+Every implementation receives the same strictly increasing sparse keys and deterministic queries. A membership hit means the exact key exists. Lower bound returns the first key greater than or equal to the query, so a gap miss for membership can succeed as a lower bound. The map participates only in membership and construction. The ordered controls use the first result of AscendGreaterOrEqual or Iterator for bounds and continue in order for scans. Scans write into preallocated buffers starting at a random existing key with room for the requested length. The packed tree has one Scan implementation per width, shared by the point lookup kernels. On ARM64 its benchmark name uses the NEON label.
+
+The host was the Apple M3 running Go 1.27.2 with GOMAXPROCS=4 and an 8 GiB Go memory limit. Single-reader modes run on one goroutine. Parallel uses four readers with disjoint query ordinals and reports aggregate operations per second. Timed reads include the common benchmark adapter. Each implementation is built once per size and key type per read invocation. Validation warms the query paths before timing. Repetitions share the index, map hash seed and trace. Independent map builds can have different hash seeds. These are warm-trace estimates, and the allocated size alone does not establish the cache miss rate.
+
+### Construction and memory
+
+All inputs were sorted before timing. The map and mutable trees insert keys one at a time in ascending order. SIMDTree validates the order and bulk builds the slab. The table includes only the index and its adapter in the post-GC heap delta, with the source slice kept live across both readings. Runtime noise matters most on small fixtures. B/op in the raw output counts total build allocations. Each 100M entry is a single build observation. The smaller sizes use three independent builds.
+
+| 100M keys | uint32 seconds | uint64 seconds | uint32 bytes/key | uint64 bytes/key |
+|---|---:|---:|---:|---:|
+| Go map | 5.19 | 5.57 | 12.47 | 24.21 |
+| Google B-tree | 8.14 | 7.79 | 10.84 | 19.10 |
+| B+ tree | 14.05 | 14.47 | 47.87 | 56.13 |
+| Packed width 32 | 0.047 | 0.072 | 4.00 | 8.00 |
+
+At 10M keys the map used 15.58 and 30.26 bytes/key. The post-GC estimates vary with capacity. Both packed kernels use the same storage. [Builds through 10M](benchmarks/poc-13/construction/bench.txt), [100M builds](benchmarks/poc-13/large-build/bench.txt)
+
+### Reads at 100M keys
+
+Medians of ten repetitions with 65,536 queries per repetition. Exact membership and lower bound use dependent queries with equal numbers of hits and gap misses. Four-reader throughput is aggregate exact membership in millions of independent queries per second. Scan times include seeking to the start and writing the entire result. Dashes indicate an unavailable operation or a shared scan measured once.
+
+| Key | Index | Exact ns | Lower bound ns | Four readers M/s | Scan 16 ns | Scan 1,024 ns |
+|---|---|---:|---:|---:|---:|---:|
+| uint32 | Go map | 89.49 | — | 50.79 | — | — |
+| uint32 | Google B-tree | 633.50 | 650.10 | 5.98 | 688.95 | 3,496 |
+| uint32 | B+ tree | 631.40 | 715.80 | 6.04 | 789.15 | 4,569.5 |
+| uint32 | Scalar 16 | 209.95 | 215.70 | 17.73 | — | — |
+| uint32 | NEON 16 | 166.45 | 207.95 | 29.78 | 300.10 | 2,401.5 |
+| uint32 | Scalar 32 | 211.20 | 187.45 | 26.61 | — | — |
+| uint32 | NEON 32 | 182.20 | 167.40 | 33.36 | 256.10 | 2,333.5 |
+| uint64 | Go map | 94.43 | — | 42.87 | — | — |
+| uint64 | Google B-tree | 688.50 | 701.55 | 5.43 | 723.35 | 3,639.5 |
+| uint64 | B+ tree | 807.80 | 967.45 | 4.04 | 908.35 | 5,366 |
+| uint64 | Scalar 16 | 272.70 | 270.80 | 10.92 | — | — |
+| uint64 | NEON 16 | 282.75 | 298.40 | 16.03 | 349.55 | 2,450.5 |
+| uint64 | Scalar 32 | 268.70 | 241.60 | 15.79 | — | — |
+| uint64 | NEON 32 | 313.60 | 310.85 | 12.54 | 358.25 | 2,410.5 |
+
+For exact membership at this size the map led both key types, including with four readers. For ordered queries the packed tree had lower median latency than either mutable tree. The strongest packed kernel varied across operations and key types. The system compressed memory during the large uint64 B+ tree run, so treat those timings as host-specific. The comparison covers fixed node orders and read-only access after sorted construction. It does not measure the value of incremental updates or the cost of rebuilding after edits.
+
+[1K–10M sweep](benchmarks/poc-13/sweep/benchstat.txt) · [100M reads](benchmarks/poc-13/large/benchstat.txt)
+
+### Sensitivity to query selection
+
+With 524,288 mixed dependent queries per repetition, the 100M map medians held near 89.02 ns for uint32 and 92.27 ns for uint64. Scalar width 32 led the packed configurations at 196.85 and 257.80 ns respectively. The shorter trace had favored NEON for uint32. At 10M, increasing the trace from 16,384 to 524,288 raised map medians from 28.47 to 71.86 ns and 28.77 to 75.21 ns. These runs used separate builds. Trace reuse and run variability matter enough to warrant testing the deployment workload before selecting a kernel. [Longer traces](benchmarks/poc-13/long/benchstat.txt)
+
+At 10M keys with 131,072 dependent queries, the map led the hit-only and gap-miss-only runs for both widths. For uint32 it took 32.14 ns on hits and 44.28 ns on misses. Its mixed median of 76.94 ns was close to NEON width 32 at 79.96 ns. Use the measured mixed workload directly since averaging the separate hit and miss times would underestimate its cost. [Hit, miss and mixed runs](benchmarks/poc-13/patterns/benchstat.txt)
+
+### Reproduction
+
+Each [run directory](benchmarks/poc-13) contains the exact arguments and environment in environment.txt, the raw Go output in bench.txt and a benchstat summary. The build runs predate the benchmark commit and used its local ARM64 implementation. To repeat the size sweep with a fresh output directory, run
+
+```sh
+GOMAXPROCS=4 GOMEMLIMIT=8GiB sh scripts/benchmark.sh /tmp/simdtree-competitive \
+  -tags simdtree_linear -bench '^BenchmarkCompetitive$' -count=10 \
+  -benchtime=16384x -timeout=60m -args -sizes=1000,10000,100000,1000000,10000000 \
+  -distributions=sparse -queries=16384 -workers=4 -patterns=mixed \
+  -modes=point,chained,parallel,scan-short,scan-long
+benchstat -filter '.unit:ns/op' -row '/op,/mode,/access,/key,/keys' \
+  -col /impl -ignore .fullname /tmp/simdtree-competitive/bench.txt
+```

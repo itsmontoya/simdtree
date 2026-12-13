@@ -1,0 +1,20 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+BenchmarkCompetitive/key=uint32/keys=100000000/dist=sparse/impl=map/mode=build-4         	       1	5190063333 ns/op	        12.47 retained-B/key	1246756936 retained-bytes	1246756936 B/op	  262147 allocs/op
+BenchmarkCompetitive/key=uint32/keys=100000000/dist=sparse/impl=google/mode=build-4      	       1	8139388125 ns/op	        10.84 retained-B/key	1083869368 retained-bytes	1522579544 B/op	 9879069 allocs/op
+BenchmarkCompetitive/key=uint32/keys=100000000/dist=sparse/impl=bplus/mode=build-4       	       1	14051308417 ns/op	        47.87 retained-B/key	4787094104 retained-bytes	4787094104 B/op	 9677416 allocs/op
+BenchmarkCompetitive/key=uint32/keys=100000000/dist=sparse/impl=scalar-w16/mode=build-4  	       1	  68511375 ns/op	         4.000 retained-B/key	 400007264 retained-bytes	400007264 B/op	       4 allocs/op
+BenchmarkCompetitive/key=uint32/keys=100000000/dist=sparse/impl=neon-w16/mode=build-4    	       1	  52495250 ns/op	         4.000 retained-B/key	 400007288 retained-bytes	400007288 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint32/keys=100000000/dist=sparse/impl=scalar-w32/mode=build-4  	       1	  47246209 ns/op	         4.000 retained-B/key	 400007264 retained-bytes	400007264 B/op	       4 allocs/op
+BenchmarkCompetitive/key=uint32/keys=100000000/dist=sparse/impl=neon-w32/mode=build-4    	       1	  47243000 ns/op	         4.000 retained-B/key	 400007288 retained-bytes	400007288 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint64/keys=100000000/dist=sparse/impl=map/mode=build-4         	       1	5569534833 ns/op	        24.21 retained-B/key	2421162056 retained-bytes	2421162056 B/op	  262147 allocs/op
+BenchmarkCompetitive/key=uint64/keys=100000000/dist=sparse/impl=google/mode=build-4      	       1	7788276000 ns/op	        19.10 retained-B/key	1909675016 retained-bytes	2761288616 B/op	 9879071 allocs/op
+BenchmarkCompetitive/key=uint64/keys=100000000/dist=sparse/impl=bplus/mode=build-4       	       1	14467320209 ns/op	        56.13 retained-B/key	5612899928 retained-bytes	5612899928 B/op	 9677416 allocs/op
+BenchmarkCompetitive/key=uint64/keys=100000000/dist=sparse/impl=scalar-w16/mode=build-4  	       1	 254048375 ns/op	         8.000 retained-B/key	 800006240 retained-bytes	800006240 B/op	       4 allocs/op
+BenchmarkCompetitive/key=uint64/keys=100000000/dist=sparse/impl=neon-w16/mode=build-4    	       1	  86248750 ns/op	         8.000 retained-B/key	 800006264 retained-bytes	800006264 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint64/keys=100000000/dist=sparse/impl=scalar-w32/mode=build-4  	       1	  72426209 ns/op	         8.000 retained-B/key	 800006240 retained-bytes	800006240 B/op	       4 allocs/op
+BenchmarkCompetitive/key=uint64/keys=100000000/dist=sparse/impl=neon-w32/mode=build-4    	       1	  70616667 ns/op	         8.000 retained-B/key	 800006264 retained-bytes	800006264 B/op	       5 allocs/op
+PASS
+ok  	github.com/itsmontoya/simdtree/internal/bench	58.856s
