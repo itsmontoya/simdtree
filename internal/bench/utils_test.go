@@ -11,7 +11,18 @@ import (
 )
 
 func searchImplementations[K key]() (variants []implementation[K]) {
-	return append(binarySearches[K](), eytzingerImplementations[K]()...)
+	variants = append(binarySearches[K](), eytzingerImplementations[K]()...)
+	for _, width := range []int{2, 4, 8, 16, 32, 64, 128} {
+		variants = append(variants, implementation[K]{
+			name: fmt.Sprintf("scalar-w%d", width),
+			build: func(keys []K) (index[K], error) {
+				var idx, err = newScalarTree(keys, width)
+				return idx, err
+			},
+		})
+	}
+
+	return variants
 }
 
 func eytzingerImplementations[K key]() (variants []implementation[K]) {

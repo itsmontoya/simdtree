@@ -145,3 +145,46 @@ GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc03 \
 benchstat -filter '.unit:ns/op' -col /impl -row '/mode,/key,/keys' \
   -ignore .fullname /tmp/simdtree-poc03/bench.txt
 ```
+
+## POC-04 scalar multiway tree
+
+The principal width sweep used ordinary binary search within each node. All variants ran on Apple M3 with Go 1.27.2, `GOMAXPROCS=1`, sparse keys, the same 131,072 mixed hit/gap-miss queries, and ten 20 ms samples per case. The table gives median ns/query. The scalar column reports the width with the lowest observed median in each row.
+
+| Track | Keys | Key width | Standard library | Go Eytzinger | 64 B hinted Eytzinger | Scalar separators | Scalar median |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Chained | 1,000 | 32 bit | 35.69 | 22.49 | 27.44 | 8 | 45.79 |
+| Chained | 1,000 | 64 bit | 35.68 | 20.90 | 26.00 | 32 | 45.38 |
+| Chained | 4,194,304 | 32 bit | 128.15 | 90.29 | 54.79 | 32 | 111.00 |
+| Chained | 4,194,304 | 64 bit | 263.9 | 167.2 | 101.6 | 16 | 125.0 |
+| Chained | 10,000,000 | 32 bit | 201.3 | 219.2 | 118.5 | 16 | 140.9 |
+| Chained | 10,000,000 | 64 bit | 269.8 | 351.6 | 149.4 | 16 | 181.3 |
+| Point | 10,000,000 | 32 bit | 168.1 | 97.51 | 64.16 | 32 | 129.4 |
+| Point | 10,000,000 | 64 bit | 208.3 | 133.2 | 73.83 | 16 | 169.4 |
+
+The scalar tree beat standard binary search by 30–33% on the 10M-key chained cases. Hinted Eytzinger led both large workloads. On the 1K-key fixture the scalar tree trailed standard binary search at every measured width. At 10M keys, widening from 16 to 128 separators reduced depth from six to four and increased chained latency for both widths. The measurements include arithmetic address computation. Isolating that cost requires a layout-matched pointer control. [Width sweep statistics](benchmarks/poc-04/comparison/benchstat.txt), [raw width sweep](benchmarks/poc-04/comparison/bench.txt)
+
+At width 16 the 1K-key tree holds 1,008 lanes, with eight padding lanes. On this host it retains 4,080 bytes for `uint32` and 8,112 bytes for `uint64`. At 10M keys, the measured widths divide the key count exactly and retain the key array plus a 48-byte tree header. The benchmark reports structural storage before allocator size-class rounding. Lookup variants reported zero B/op and zero allocs/op.
+
+At 1,048,576 keys, width-16 construction took 0.533 ms for `uint32` and 0.667 ms for `uint64`, compared with 0.186 ms and 0.266 ms for the sorted copy. Width 128 had the lowest construction medians among the tree widths, at 0.419 ms and 0.575 ms. Construction includes ordered-input validation and the in-order layout pass. The sorted comparison copies already sorted inputs. [Construction statistics](benchmarks/poc-04/build/benchstat.txt), [raw construction measurements](benchmarks/poc-04/build/bench.txt)
+
+An isolated, cache-resident node benchmark found early-exit linear selection 38–46% faster than binary selection across widths 8–32 for both key widths. This measures slot selection alone. [Slot statistics](benchmarks/poc-04/slots/benchstat.txt), [raw slot measurements](benchmarks/poc-04/slots/bench.txt)
+
+The matched tree comparison varied the search within each node while holding the layout, child arithmetic, equality exit, and query trace constant. It measured widths 8 and 16, both key widths, and both timing modes at 1K and 4.2M keys. Borrow-based selection improved every 4.2M-key case and regressed the 1K-key chained width-8 cases by 4–7%. Linear selection reduced median time by 25–37% across the 16 cases. The table gives chained medians in ns/query at width 16. [Strategy statistics](benchmarks/poc-04/strategies/benchstat.txt), [binary run](benchmarks/poc-04/strategies/binary/bench.txt), [borrow run](benchmarks/poc-04/strategies/borrow/bench.txt), [linear run](benchmarks/poc-04/strategies/linear/bench.txt)
+
+| Keys | Key width | Binary | Unsigned borrow | Linear |
+| ---: | --- | ---: | ---: | ---: |
+| 1,000 | 32 bit | 47.75 | 47.54 | 29.97 |
+| 1,000 | 64 bit | 47.41 | 46.87 | 29.88 |
+| 4,194,304 | 32 bit | 113.15 | 108.05 | 72.17 |
+| 4,194,304 | 64 bit | 130.60 | 119.95 | 87.35 |
+
+The untagged build uses ordinary binary selection and reproduces the principal width sweep. Test-build flag `-tags=simdtree_branch_minimized` chooses borrow-based selection, and `-tags=simdtree_linear` chooses linear selection. Strategy choice is at compile time. The linear build provides the strongest observed scalar control for the measured widths. Comparing that build at 10M keys and at the remaining widths is a separate measurement.
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc04 \
+  -bench '^BenchmarkSearch$/^key=(uint32|uint64)$/^keys=(1000|4194304|10000000)$/^dist=sparse$/^mode=(point|chained)$/^access=mixed$/^impl=(stdlib|eytzinger-go|eytzinger-prefetch64|scalar-w(2|4|8|16|32|64|128))$' \
+  -count=10 -benchtime=20ms -args -sizes=1000,4194304,10000000 \
+  -modes=point,chained -distributions=sparse -patterns=mixed -queries=131072
+benchstat -filter '.unit:ns/op' -col /impl -row '/mode,/key,/keys' \
+  -ignore .fullname /tmp/simdtree-poc04/bench.txt
+```
