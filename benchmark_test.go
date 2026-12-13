@@ -1,4 +1,4 @@
-package kv
+package simdtree
 
 import (
 	"math/rand/v2"
@@ -47,8 +47,6 @@ func benchmarkKV[K benchmarkKey, V benchmarkValue](b *testing.B) {
 		build benchmarkBuilder[K, V]
 	}{
 		{"split", makeSplitLookup[K, V]},
-		{"inline", makeInlineLookup[K, V]},
-		{"indirect", makeIndirectLookup[K, V]},
 		{"map", makeMapLookup[K, V]},
 		{"bplus", makeBPlusLookup[K, V]},
 		{"sorted", makeSortedLookup[K, V]},

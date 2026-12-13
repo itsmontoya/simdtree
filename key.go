@@ -1,6 +1,6 @@
 package simdtree
 
-import "github.com/itsmontoya/simdtree/immutable"
+import "github.com/itsmontoya/simdtree/internal/node"
 
-// Key is a fixed-width unsigned integer supported by Tree.
-type Key = immutable.Key
+// Key permits uint32, uint64 and named types with either underlying type.
+type Key = node.Key

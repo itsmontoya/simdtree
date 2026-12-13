@@ -8,7 +8,6 @@ fi
 
 output_dir=$1
 shift
-benchmark_package=${SIMDTREE_BENCH_PACKAGE:-./internal/bench}
 mkdir -p "$output_dir"
 
 if [ -e "$output_dir/bench.txt" ] || [ -e "$output_dir/environment.txt" ]; then
@@ -18,7 +17,7 @@ fi
 
 {
     printf '%s\n' 'Command arguments (one per line)'
-    printf '%s\n' go test "$benchmark_package" -run '^$' -bench '^BenchmarkSearch$' -benchmem "$@"
+    printf '%s\n' go test . -run '^$' -bench '^BenchmarkKV' -benchmem "$@"
     printf '\n%s\n' 'Environment'
     uname -sr
     if command -v sw_vers >/dev/null 2>&1; then
@@ -40,7 +39,7 @@ fi
     fi
 } > "$output_dir/environment.txt"
 
-if go test "$benchmark_package" -run '^$' -bench '^BenchmarkSearch$' -benchmem "$@" > "$output_dir/bench.txt" 2>&1; then
+if go test . -run '^$' -bench '^BenchmarkKV' -benchmem "$@" > "$output_dir/bench.txt" 2>&1; then
     cat "$output_dir/bench.txt"
 else
     cat "$output_dir/bench.txt" >&2

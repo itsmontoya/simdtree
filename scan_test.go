@@ -1,4 +1,4 @@
-package kv
+package simdtree
 
 import (
 	"iter"

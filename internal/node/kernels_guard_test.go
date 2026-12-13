@@ -1,6 +1,6 @@
 //go:build arm64 && !purego && (darwin || linux)
 
-package neon
+package node
 
 import (
 	"os"
@@ -14,7 +14,7 @@ func TestGuardPage(t *testing.T) {
 	t.Run("uint64", checkGuardPage[uint64])
 }
 
-func checkGuardPage[K key](t *testing.T) {
+func checkGuardPage[K Key](t *testing.T) {
 	var page = os.Getpagesize()
 	var mapping, err = syscall.Mmap(-1, 0, 2*page, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_PRIVATE|syscall.MAP_ANON)
 	if err != nil {
@@ -42,19 +42,6 @@ func checkGuardPage[K key](t *testing.T) {
 			var want = min(width, int(uint64(query)/2))
 			if got := Slot(keys, query); got != want {
 				t.Fatalf("slot(%d), width %d = %d, want %d", query, width, got, want)
-			}
-			if got := splitSlot(keys, query); got != want {
-				t.Fatalf("split slot(%d), width %d = %d, want %d", query, width, got, want)
-			}
-			var value, ok = LowerBound(keys, width, width, 1, query)
-			if want == width {
-				if value != 0 || ok {
-					t.Fatalf("lookup(%d), width %d = (%d, %t), want (0, false)", query, width, value, ok)
-				}
-				continue
-			}
-			if value != keys[want] || !ok {
-				t.Fatalf("lookup(%d), width %d = (%d, %t), want (%d, true)", query, width, value, ok, keys[want])
 			}
 		}
 	}

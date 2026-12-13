@@ -1,6 +1,6 @@
 //go:build !purego
 
-package neon
+package node
 
 import (
 	"fmt"
@@ -12,12 +12,12 @@ import (
 
 var benchmarkSlotSum int
 
-func Test_splitSlot(t *testing.T) {
-	testSplitSlot[uint32](t)
-	testSplitSlot[uint64](t)
+func Test_SlotARM64(t *testing.T) {
+	testSlot[uint32](t)
+	testSlot[uint64](t)
 }
 
-func testSplitSlot[K key](t *testing.T) {
+func testSlot[K Key](t *testing.T) {
 	t.Helper()
 	var keys [128]K
 	var maxKey = ^K(0)
@@ -31,7 +31,7 @@ func testSplitSlot[K key](t *testing.T) {
 		var live = keys[:width]
 		for _, query := range []K{0, 1, 2, maxKey/2 + 1, maxKey - 1, maxKey} {
 			var want, _ = slices.BinarySearch(live, query)
-			if got := splitSlot(live, query); got != want {
+			if got := Slot(live, query); got != want {
 				t.Fatalf("width %d, query %d got %d, want %d", width, query, got, want)
 			}
 		}
@@ -43,7 +43,7 @@ func BenchmarkSlotReduction(b *testing.B) {
 	b.Run("key=uint64", benchmarkSlotReductions[uint64])
 }
 
-func benchmarkSlotReductions[K key](b *testing.B) {
+func benchmarkSlotReductions[K Key](b *testing.B) {
 	var item K
 	var keyBytes = int(unsafe.Sizeof(item))
 	for _, stride := range []int{16, 32, 64, 128, 256, 512} {
@@ -61,33 +61,19 @@ func benchmarkSlotReductions[K key](b *testing.B) {
 				queries[i] = K(rng.Uint64())
 			}
 
-			b.Run("impl=one", func(b *testing.B) {
-				benchmarkSlotReduction(b, keys, queries[:], Slot[K])
-			})
-			b.Run("impl=split", func(b *testing.B) {
-				benchmarkSlotReduction(b, keys, queries[:], splitSlot[K])
-			})
+			benchmarkSlotReduction(b, keys, queries[:])
 		})
 	}
 }
 
-func benchmarkSlotReduction[K key](b *testing.B, keys, queries []K, slot func([]K, K) int) {
+func benchmarkSlotReduction[K Key](b *testing.B, keys, queries []K) {
 	var pos, sum int
 	var mask = len(queries) - 1
 	b.ReportAllocs()
 	for b.Loop() {
-		sum += slot(keys, queries[pos&mask])
+		sum += Slot(keys, queries[pos&mask])
 		pos++
 	}
 
 	benchmarkSlotSum = sum
-}
-
-func splitSlot[K key](keys []K, query K) (slot int) {
-	var data = unsafe.Pointer(unsafe.SliceData(keys))
-	if unsafe.Sizeof(query) == 4 {
-		return slotSplit32(data, len(keys), uint32(query))
-	}
-
-	return slotSplit64(data, len(keys), uint64(query))
 }

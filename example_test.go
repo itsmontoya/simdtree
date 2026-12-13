@@ -1,15 +1,15 @@
-package kv_test
+package simdtree_test
 
 import (
 	"fmt"
 
-	"github.com/itsmontoya/simdtree/internal/kv"
+	"github.com/itsmontoya/simdtree"
 )
 
 func ExampleTree() {
 	var keys = []uint64{10, 20, 30}
 	var values = []string{"ten", "twenty", "thirty"}
-	var index, err = kv.NewTree(keys, values)
+	var index, err = simdtree.NewTree(keys, values)
 	if err != nil {
 		panic(err)
 	}
