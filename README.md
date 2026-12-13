@@ -44,7 +44,38 @@ The second constructor argument is the number of separators per node. It accepts
 
 Start with 16 separators and measure on your target CPU. In the Apple M3 sweep on 10 million sparse keys, 16 and 32 separators performed similarly for dependency-chained `uint32` NEON lookups. Linear scalar search at width 16 led for `uint64`. To reproduce that scalar strategy, build with `-tags=simdtree_linear` and call `LowerBoundScalar`. The default scalar strategy uses binary search within each node.
 
-## Validation and benchmarks
+## Benchmarks at 100 million keys
+
+These measurements used sparse keys on an Apple M3 with Go 1.27.2. The Go map led exact membership. SIMDTree had the lowest lower-bound latency among the ordered indexes and used the least memory per key.
+
+### Reads
+
+Median nanoseconds per query over 10 runs of 65,536 dependent queries on a single reader. Each run reused the same warmed sequence of 50% hits and 50% gaps between keys. A lower-bound query in a gap returns the next key. Go maps lack this ordered operation.
+
+| Index | Exact uint32 | Exact uint64 | Lower bound uint32 | Lower bound uint64 |
+|---|---:|---:|---:|---:|
+| SIMDTree NEON, width 16 | 166.45 | 282.75 | 207.95 | 298.40 |
+| SIMDTree linear scalar, width 32 | 211.20 | 268.70 | 187.45 | 241.60 |
+| Go map | 89.49 | 94.43 | — | — |
+| Google B-tree | 633.50 | 688.50 | 650.10 | 701.55 |
+| B+ tree | 631.40 | 807.80 | 715.80 | 967.45 |
+
+Query reuse affected the ranking. With 524,288 queries, width-32 linear scalar led the tested SIMDTree variants for exact membership on both key types.
+
+### Writes and memory
+
+**SIMDTree is immutable.** Changing the key set requires building a new tree. The write benchmark measures one complete build from already sorted keys, excluding sorting. SIMDTree validates and bulk loads the keys. The pre-sized map and mutable trees insert them individually. These times cover the entire build and cannot predict single-key update latency.
+
+| Index | Build uint32 | Build uint64 | Retained bytes/uint32 key | Retained bytes/uint64 key |
+|---|---:|---:|---:|---:|
+| SIMDTree, width 32 | 0.047 s | 0.072 s | 4.00 | 8.00 |
+| Go map | 5.19 s | 5.57 s | 12.47 | 24.21 |
+| Google B-tree | 8.14 s | 7.79 s | 10.84 | 19.10 |
+| B+ tree | 14.05 s | 14.47 s | 47.87 | 56.13 |
+
+Retained heap excludes the input slice. The host compressed memory during the largest `uint64` B+ tree read test. See the [full comparison](BENCHMARKS.md#poc-13-native-map-b-tree-and-b-tree) for smaller datasets, four-reader throughput, scans and reproduction commands, or inspect the [raw reads](benchmarks/poc-13/large/bench.txt) and [builds](benchmarks/poc-13/large-build/bench.txt).
+
+## Running tests and benchmarks
 
 Run from the repository root. The sample comparison selects the standard library, linear scalar tree, and available width-16 SIMD implementation.
 
@@ -58,5 +89,3 @@ GOMAXPROCS=1 go test ./internal/bench -run '^$' -tags simdtree_linear \
 ```
 
 The [architecture review](EXPERIMENTS.md) summarizes the tradeoffs, including the 100M-key M3 trial where width-32 linear scalar search led both key types in the matched comparison. See the [implementation](ARCHITECTURE.md), [benchmark protocol and raw results](BENCHMARKS.md), and [prior art](RESEARCH.md) for details.
-
-The [map, B-tree and B+ tree comparison](BENCHMARKS.md#poc-13-native-map-b-tree-and-b-tree) covers exact membership, ordered reads, build time and retained heap from 1K to 100M keys.
