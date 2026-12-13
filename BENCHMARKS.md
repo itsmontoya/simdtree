@@ -524,3 +524,141 @@ GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree14-build \
   -count=10 -benchtime=1x -args -sizes=1000000 -distributions=sparse -modes=build
 benchstat -filter '.unit:ns/key' -row /op,/key -col /impl -ignore .fullname /tmp/simdtree14-writes/bench.txt
 ```
+
+## POC-15 immutable KV
+
+This private experiment tests whether separating keys from values makes a packed ordered index worth pursuing. All implementations return a value by copy and a presence bit. The two public set APIs stay unchanged.
+
+| Label | Representation |
+|---|---|
+| split | Width-32 packed keys and matching values in separate slabs, searched with per-node NEON on Apple M3 |
+| inline | The same packing order with interleaved key/value structs and binary search within each node |
+| indirect | Packed keys with a parallel pointer slab referring to an owned sorted value array |
+| map | Pre-sized Go map with typed values |
+| bplus | dmitrydikun/bptree v0.2.0 at order 64 with boxed values |
+| sorted | Two cloned sorted-order slices and Go binary search on the keys |
+
+Go 1.27.2, Apple M3, GOMAXPROCS=1. Each sample uses 262,144 ascending keys of the form `4*i+2`. Payloads are fixed arrays of 1, 2, 4, 8, 16 or 32 unsigned 64-bit words. Every word depends on the key and position. Each workload shuffles 32,768 distinct ranks with a fixed seed. The mixed workload increments half of the keys by one to produce misses. The hit workload uses only present keys.
+
+Each read sample builds a fresh index and validates every full result and presence bit against binary search before timing. The timed loop performs independent queries, consuming the first and last words of each return value. These are warm average times per lookup including adapter calls and value copies. They measure a different workload from dependent membership queries. Hardware counters were unavailable. A separate pure Go comparison controls for the difference in search kernels between split and inline layouts.
+
+Each build sample starts with both source slices already sorted. The map and B+ tree insert entries individually. Split and indirect validate input order. Inline and sorted controls assume valid input. Heap measurements subtract pre-build live bytes from post-build live bytes after garbage collection and keep both source slices alive. Retained bytes include the lookup adapter and owned data. Temporary allocation is included in B/op.
+
+The scan comparison starts at the same mixed queries, clamping starts near the end so 16 entries remain. Each call seeks and consumes 16 keys plus the first and last words of their values through a common iterator adapter. The adapter path allocated once per scan for split and sorted, and three times for the external B+ tree. All exact lookup samples reported zero allocations. Scans use only the layouts with an ordered iteration adapter.
+
+### Decision
+
+Keep the prototype internal. The Go map had the lowest mixed exact lookup median at every measured size. For uint32 with 256-byte values the gap narrowed to 86.20 ns for map versus 88.06 ns for split. The hit-only workload favored sorted slices at that size for both key types. Separating keys from values helped relative to inline storage even in the portable build. For example, with uint64 and 256-byte values the pure Go mixed median fell from 195.45 to 125.25 ns. Indirection added eight retained bytes per key on this machine and had inconsistent timing benefits.
+
+The strongest case is short ordered reads over compact values. Split retained the same bytes per entry as sorted slices at the displayed precision. Its median 16-entry scan time was lower at 8 and 64 bytes for both key types. Benchstat found no significant difference between split and sorted at 256 bytes. Test a representative application trace, larger working sets and longer ranges before deciding on a public API. No mutable KV or persistence layer was evaluated.
+
+Each table reports medians of ten samples. [Exact lookup statistics](benchmarks/poc-15/reads/benchstat.txt) · [Build and heap statistics](benchmarks/poc-15/build/benchstat.txt) · [Portable comparison](benchmarks/poc-15/purego/benchstat.txt) · [Scan statistics](benchmarks/poc-15/scan/benchstat.txt)
+
+### Mixed exact lookups in ns
+
+| Key | Value bytes | split | inline | indirect | sorted | map | bplus |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| uint32 | 8 | 57.00 | 92.83 | 58.30 | 95.06 | 16.00 | 65.35 |
+| uint32 | 16 | 57.65 | 96.09 | 57.28 | 90.34 | 22.30 | 69.06 |
+| uint32 | 32 | 57.55 | 100.41 | 58.62 | 90.88 | 27.72 | 68.56 |
+| uint32 | 64 | 62.17 | 119.20 | 65.21 | 89.69 | 36.72 | 68.59 |
+| uint32 | 128 | 72.08 | 156.40 | 67.34 | 93.69 | 45.83 | 79.59 |
+| uint32 | 256 | 88.06 | 187.85 | 92.29 | 112.20 | 86.20 | 116.60 |
+| uint64 | 8 | 71.79 | 93.45 | 74.64 | 90.88 | 16.28 | 69.91 |
+| uint64 | 16 | 74.11 | 98.90 | 74.20 | 93.12 | 22.52 | 71.02 |
+| uint64 | 32 | 71.81 | 104.50 | 74.88 | 94.44 | 29.31 | 71.93 |
+| uint64 | 64 | 76.48 | 118.90 | 81.88 | 93.78 | 36.50 | 75.82 |
+| uint64 | 128 | 88.00 | 149.35 | 85.21 | 97.08 | 51.41 | 87.53 |
+| uint64 | 256 | 110.90 | 170.15 | 117.65 | 115.70 | 96.92 | 126.50 |
+
+### Successful exact lookups in ns
+
+| Key | Value bytes | split | inline | indirect | sorted | map | bplus |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| uint32 | 8 | 53.97 | 93.59 | 51.80 | 92.57 | 7.71 | 70.23 |
+| uint32 | 16 | 50.59 | 95.86 | 50.37 | 98.10 | 29.91 | 76.42 |
+| uint32 | 32 | 50.99 | 102.85 | 53.17 | 89.63 | 65.56 | 88.07 |
+| uint32 | 64 | 69.25 | 122.55 | 81.62 | 93.10 | 67.80 | 93.81 |
+| uint32 | 128 | 90.94 | 157.40 | 80.97 | 97.96 | 89.93 | 126.20 |
+| uint32 | 256 | 173.10 | 208.15 | 178.05 | 144.35 | 190.20 | 228.65 |
+| uint64 | 8 | 64.90 | 91.05 | 65.73 | 90.10 | 7.59 | 77.55 |
+| uint64 | 16 | 65.04 | 97.38 | 67.50 | 99.60 | 29.92 | 89.98 |
+| uint64 | 32 | 64.12 | 103.05 | 68.23 | 90.89 | 46.79 | 93.27 |
+| uint64 | 64 | 83.47 | 115.20 | 104.85 | 93.37 | 66.64 | 118.20 |
+| uint64 | 128 | 97.00 | 160.00 | 111.25 | 99.17 | 94.97 | 145.50 |
+| uint64 | 256 | 195.55 | 204.80 | 212.25 | 174.60 | 192.50 | 239.10 |
+
+### Retained heap in bytes per entry
+
+| Key | Value bytes | split | inline | indirect | sorted | map | bplus |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| uint32 | 8 | 12.00 | 16.00 | 20.00 | 12.00 | 36.08 | 55.86 |
+| uint32 | 16 | 20.00 | 24.00 | 28.00 | 20.00 | 53.33 | 63.86 |
+| uint32 | 32 | 36.00 | 40.00 | 44.00 | 36.00 | 96.08 | 79.86 |
+| uint32 | 64 | 68.00 | 72.00 | 76.00 | 68.00 | 160.10 | 111.90 |
+| uint32 | 128 | 132.00 | 136.00 | 140.00 | 132.00 | 288.10 | 175.90 |
+| uint32 | 256 | 260.00 | 264.00 | 268.00 | 260.00 | 292.10 | 303.90 |
+| uint64 | 8 | 16.00 | 16.00 | 24.00 | 16.00 | 36.08 | 64.12 |
+| uint64 | 16 | 24.00 | 24.00 | 32.00 | 24.00 | 53.33 | 72.12 |
+| uint64 | 32 | 40.00 | 40.00 | 48.00 | 40.00 | 96.08 | 88.12 |
+| uint64 | 64 | 72.00 | 72.00 | 80.00 | 72.00 | 160.10 | 120.10 |
+| uint64 | 128 | 136.00 | 136.00 | 144.00 | 136.00 | 288.10 | 184.10 |
+| uint64 | 256 | 264.00 | 264.00 | 272.00 | 264.00 | 292.10 | 312.10 |
+
+### Construction in milliseconds
+
+| Key | Value bytes | split | inline | indirect | sorted | map | bplus |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| uint32 | 8 | 0.20 | 0.28 | 3.84 | 0.09 | 2.18 | 27.01 |
+| uint32 | 16 | 0.24 | 0.40 | 3.87 | 0.13 | 2.31 | 28.71 |
+| uint32 | 32 | 0.39 | 0.62 | 4.04 | 0.22 | 4.90 | 28.01 |
+| uint32 | 64 | 0.73 | 1.10 | 4.50 | 0.41 | 8.36 | 28.99 |
+| uint32 | 128 | 1.90 | 2.10 | 1.42 | 0.90 | 12.82 | 30.02 |
+| uint32 | 256 | 4.02 | 4.14 | 2.52 | 1.93 | 11.70 | 31.13 |
+| uint64 | 8 | 0.25 | 0.18 | 2.39 | 0.15 | 2.24 | 28.21 |
+| uint64 | 16 | 0.26 | 0.34 | 2.49 | 0.23 | 2.40 | 29.52 |
+| uint64 | 32 | 0.45 | 0.66 | 6.07 | 0.28 | 4.56 | 29.10 |
+| uint64 | 64 | 0.91 | 1.14 | 6.28 | 0.54 | 7.97 | 30.03 |
+| uint64 | 128 | 1.83 | 2.07 | 6.63 | 0.94 | 12.99 | 31.69 |
+| uint64 | 256 | 3.95 | 4.14 | 4.17 | 2.09 | 11.59 | 31.19 |
+
+### Mixed exact lookups with pure Go in ns
+
+| Key | Value bytes | split | inline |
+|---|---:|---:|---:|
+| uint32 | 8 | 90.50 | 91.47 |
+| uint32 | 16 | 86.12 | 98.10 |
+| uint32 | 32 | 88.22 | 106.65 |
+| uint32 | 64 | 89.93 | 127.60 |
+| uint32 | 128 | 98.89 | 150.20 |
+| uint32 | 256 | 118.10 | 185.20 |
+| uint64 | 8 | 88.73 | 92.86 |
+| uint64 | 16 | 90.47 | 99.94 |
+| uint64 | 32 | 91.81 | 106.10 |
+| uint64 | 64 | 92.59 | 121.65 |
+| uint64 | 128 | 103.05 | 156.75 |
+| uint64 | 256 | 125.25 | 195.45 |
+
+### Ordered scans of 16 entries in ns
+
+| Key | Value bytes | split | sorted | bplus |
+|---|---:|---:|---:|---:|
+| uint32 | 8 | 93.41 | 129.05 | 264.05 |
+| uint32 | 64 | 184.40 | 216.90 | 350.00 |
+| uint32 | 256 | 482.75 | 483.50 | 631.55 |
+| uint64 | 8 | 108.50 | 141.65 | 323.10 |
+| uint64 | 64 | 209.05 | 236.65 | 363.00 |
+| uint64 | 256 | 498.90 | 501.45 | 642.50 |
+
+### Reproduce the KV comparison
+
+Each [run directory](benchmarks/poc-15) contains the arguments, environment, raw output and benchstat summary. Run from the repository root with fresh output paths.
+
+```sh
+export SIMDTREE_BENCH_PACKAGE=./internal/kv GOMAXPROCS=1
+sh scripts/benchmark.sh /tmp/kv-reads -bench '^BenchmarkKV$/./././^op=(hit|mixed)$' -count=10 -benchtime=32768x -timeout=30m
+sh scripts/benchmark.sh /tmp/kv-build -bench '^BenchmarkKV$/./././^op=build$' -count=10 -benchtime=1x -timeout=30m
+sh scripts/benchmark.sh /tmp/kv-purego -tags purego -bench '^BenchmarkKV$/././^impl=(split|inline)$/^op=mixed$' -count=10 -benchtime=32768x -timeout=30m
+sh scripts/benchmark.sh /tmp/kv-scan -bench '^BenchmarkKVScan$' -count=10 -benchtime=32768x -timeout=30m
+benchstat -filter '.unit:ns/op' -row /op,/key,/bytes -col /impl -ignore .fullname /tmp/kv-reads/bench.txt
+```

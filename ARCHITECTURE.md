@@ -59,3 +59,11 @@ The benchmark suite contains the following alternatives.
 - **Subtree packing.** A 32-bit offset per logical node maps breadth-first indices to physical key runs. One control preserves breadth-first order, another groups two levels per block, and a third recursively splits the height. Width one provides a binary van Emde Boas control. Live lengths follow logical positions, including when a partial node moves into the middle of the array. [Blocking results](BENCHMARKS.md#poc-08-fixed-and-recursive-subtree-blocks)
 - **Batches.** Up to 32 query states advance one level per pass. The hybrid compares multiple queries at the shared root and multiple separators on the divergent paths. [Batch results](BENCHMARKS.md#poc-10-interleaved-batches-and-concurrent-readers)
 - **Sorted leaves.** Every nonfinal 16-key block contributes its maximum once to a directory. Every seventeenth boundary moves to the next level. Strict-less selection routes equality to the owning block. Scans then copy one continuous sorted run. [Leaf results](BENCHMARKS.md#poc-11-ordered-access)
+
+## Experimental immutable key-value index
+
+The private [KV experiment](internal/kv) leaves the two public sets unchanged. It fixes the width at 32 and stores keys and values in separate slices. A single in-order construction walk copies each sorted run into matching physical slots in both slices. The final node holds only live entries. The tree copies values by assignment, so a pointer or slice inside a value still refers to the original backing data.
+
+A lower-bound search carries the best physical index seen so far. `Get` checks the candidate key for equality before fetching its value. `LowerBound` accepts the candidate in a gap, and `From` yields key-value pairs in ascending order with early termination. A missing key returns the zero value and false. A stored zero value returns true.
+
+The fused ARM64 set kernel returns a key. A KV lookup needs its position, so this experiment uses the shared per-node search with NEON on ARM64 and portable Go elsewhere. It requires neither a second traversal nor a rank table. Public set benchmarks using fused traversal are a different workload.
