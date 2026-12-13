@@ -2,7 +2,7 @@
 
 SIMDTree provides two experimental ordered sets for Go 1.24 and later. Both support `uint32`, `uint64` and named types with those underlying types.
 
-**[Mutable benchmarks — lookups, inserts and deletes](#mutable-reads-and-writes-at-1-million-keys)** · [Immutable benchmarks — lookups and bulk builds](#immutable-benchmarks-at-100-million-keys)
+**Benchmarks** · [Mutable sets](#mutable-reads-and-writes-at-1-million-keys) · [Immutable sets](#immutable-benchmarks-at-100-million-keys) · [Experimental key-value index](#experimental-key-value-benchmarks)
 
 | Package | Choose it when | Construction |
 |---|---|---|
@@ -112,16 +112,33 @@ Retained heap excludes the input slice. The host compressed memory during the la
 
 ## Experimental key-value benchmarks
 
-The [immutable KV experiment](BENCHMARKS.md#poc-15-immutable-kv) is internal. Both public packages remain ordered sets. On Apple M3 with 262,144 `uint64` keys and 64-byte values, the split tree and sorted slices each retained 72 bytes per entry. The pre-sized map retained about 160 bytes per entry.
+The key-value index is an internal experiment. Both public packages remain ordered sets. These results are medians of ten runs on an Apple M3 with Go 1.27.2, one goroutine and 262,144 entries. Exact lookups returned values by copy and used independent queries with 50% hits.
 
-| Index | Exact lookup, 50% hits | Scan 16 entries |
-|---|---:|---:|
-| Split KV tree | 76.48 ns | 209.05 ns |
-| Sorted slices | 93.78 ns | 236.65 ns |
-| Go map | 36.50 ns | — |
-| External B+ tree | 75.82 ns | 363.00 ns |
+### Comparing layouts with 64-byte values
 
-These are medians of ten runs with independent queries. Maps led mixed exact lookups at all six value sizes. The split tree's scan advantage over sorted slices disappeared with 256-byte values.
+This comparison uses `uint64` keys. The split tree stores keys and values in separate arrays. Build time covers the full index from sorted input. Scan time includes the seek and 16 entries. A dash means the benchmark did not measure a scan for that layout.
+
+| Index | Exact lookup | Scan 16 | Build | Retained bytes/entry |
+|---|---:|---:|---:|---:|
+| Split KV tree | 76.48 ns | 209.05 ns | 0.91 ms | 72.00 |
+| Inline KV tree | 118.90 ns | — | 1.14 ms | 72.00 |
+| Indirect KV tree | 81.88 ns | — | 6.28 ms | 80.00 |
+| Sorted slices | 93.78 ns | 236.65 ns | 0.54 ms | 72.00 |
+| Go map | 36.50 ns | — | 7.97 ms | 160.10 |
+| External B+ tree | 75.82 ns | 363.00 ns | 30.03 ms | 120.10 |
+
+### Exact lookup time by value size
+
+| Value bytes | Split uint32 | Map uint32 | Split uint64 | Map uint64 |
+|---:|---:|---:|---:|---:|
+| 8 | 57.00 ns | 16.00 ns | 71.79 ns | 16.28 ns |
+| 16 | 57.65 ns | 22.30 ns | 74.11 ns | 22.52 ns |
+| 32 | 57.55 ns | 27.72 ns | 71.81 ns | 29.31 ns |
+| 64 | 62.17 ns | 36.72 ns | 76.48 ns | 36.50 ns |
+| 128 | 72.08 ns | 45.83 ns | 88.00 ns | 51.41 ns |
+| 256 | 88.06 ns | 86.20 ns | 110.90 ns | 96.92 ns |
+
+Go maps had the lowest median mixed lookup time at every tested size. The split tree scanned 16 entries faster than sorted slices with 8- and 64-byte values. At 256 bytes the scan times were effectively tied. See the [full results and reproduction commands](BENCHMARKS.md#poc-15-immutable-kv) or [raw runs and benchstat summaries](benchmarks/poc-15).
 
 ## Running tests and benchmarks
 
