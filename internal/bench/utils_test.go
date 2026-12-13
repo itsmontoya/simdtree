@@ -455,6 +455,7 @@ func checkCompetitors[K uint32 | uint64](t *testing.T) {
 		scans   bool
 	}{
 		{"map", makeMapCompetitor[K], false, false},
+		{"mutable", makeMutableCompetitor[K], true, true},
 		{"google", makeBTreeCompetitor[K], true, true},
 		{"bplus", makeBPlusCompetitor[K], true, true},
 		{"scalar", func(keys []K) (competitor[K], error) {

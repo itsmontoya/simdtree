@@ -54,6 +54,7 @@ func (r *competitive[K]) run(b *testing.B) {
 
 func (r *competitive[K]) compare(b *testing.B, keys []K) {
 	r.benchmark(b, keys, "map", makeMapCompetitor[K])
+	r.benchmark(b, keys, "mutable-w32", makeMutableCompetitor[K])
 	r.benchmark(b, keys, "google", makeBTreeCompetitor[K])
 	r.benchmark(b, keys, "bplus", makeBPlusCompetitor[K])
 	for _, width := range []int{16, 32} {
