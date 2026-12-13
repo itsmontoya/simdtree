@@ -1,10 +1,15 @@
 # SIMDTree
 
-SIMDTree is an experimental immutable search index for Go. It stores unsigned keys in contiguous breadth-first nodes and calculates child locations from separator positions. ARM64 uses NEON. AMD64 uses AVX2 or AVX-512F when the host supports the kernel and the configured node holds at least one full vector. Other configurations and `-tags=purego` use the portable Go traversal.
+SIMDTree provides two experimental ordered sets for Go 1.24 and later. Both support `uint32`, `uint64` and named types with those underlying types.
+
+| Package | Choose it when | Construction |
+|---|---|---|
+| [immutable](immutable) | Keys are known up front and read speed or memory use matters | `immutable.NewTree(sorted, width)` |
+| [mutable](mutable) | Keys arrive or disappear while the index is in use | `mutable.NewTree[uint64](width)` |
+
+Both provide `Len`, `Contains`, `LowerBound`, `All`, `From` and `Scan`. The original root import remains compatible with the immutable API.
 
 ## Usage
-
-Use Go 1.24 or later. Construct a tree from strictly increasing `uint32` or `uint64` keys. Named types with either underlying type also work. The tree owns the indexed keys and supports concurrent reads.
 
 ```go
 package main
@@ -13,12 +18,13 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/itsmontoya/simdtree"
+	"github.com/itsmontoya/simdtree/immutable"
+	"github.com/itsmontoya/simdtree/mutable"
 )
 
 func main() {
 	keys := []uint32{2, 5, 8, 13, 21}
-	tree, err := simdtree.NewTree(keys, 4)
+	tree, err := immutable.NewTree(keys, 4)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -33,18 +39,45 @@ func main() {
 		}
 		fmt.Println(key) // 8, then 13
 	}
+
+	live, err := mutable.NewTree[uint32](32)
+	if err != nil {
+		log.Fatal(err)
+	}
+	live.Insert(8)
+	live.Insert(13)
+	live.Delete(8)
+	fmt.Println(live.LowerBound(8)) // 13 true
 }
 ```
 
-The second constructor argument is the number of separators per node. It accepts widths from 1 through 128. The `LowerBound` boolean reports whether a stored key exists at or above the query. `LowerBoundScalar` exposes the portable traversal for direct comparison on the same index. `Stats` reports depth, live and allocated lanes, and structural retained bytes.
+Both constructors accept widths from 1 through 128. The immutable tree copies strictly increasing keys into packed nodes. Its width counts separators per node. The mutable tree starts empty and stores up to that many keys per leaf. Its zero value uses width 32. `Insert` and `Delete` return true when the set changes.
+
+Both support concurrent readers. Give writes exclusive access to the mutable tree. Finish iteration before modifying it, and avoid copying a mutable tree after first use.
+
+The `LowerBound` boolean reports whether a stored key exists at or above the query. On the immutable tree, `LowerBoundScalar` exposes the portable traversal for direct comparison on the same index. `Stats` reports depth, live and allocated lanes, and structural retained bytes.
 
 `tree.All()` visits every key once in ascending order. `tree.From(start)` seeks to the first key greater than or equal to `start` and then walks the remaining keys in order. Both iterators stop when the caller breaks out of the loop. For bounded reads, `count := tree.Scan(start, dst)` fills `dst[:count]` with up to `len(dst)` keys.
 
-## Choosing a width
+## Mutable reads and writes at 1 million keys
+
+Median nanoseconds per key over ten runs on Apple M3, Go 1.27.2, one goroutine. Reads used 65,536 dependent queries with equal hits and misses. Each write run inserted 65,536 distinct keys into random gaps in a sorted set of one million even keys, or deleted those additional keys from a freshly prepared set. The map was pre-sized.
+
+| Index | Exact uint32 | Exact uint64 | Insert uint32 | Insert uint64 | Delete uint32 | Delete uint64 |
+|---|---:|---:|---:|---:|---:|---:|
+| Mutable width 32 | 112.55 | 190.60 | 170.00 | 208.50 | 102.50 | 171.50 |
+| Immutable width 32 | 56.73 | 73.59 | — | — | — | — |
+| Go map | 23.75 | 21.05 | 17.24 | 36.08 | 21.19 | 41.74 |
+| Google B-tree | 142.85 | 175.35 | 172.50 | 225.95 | 151.60 | 184.65 |
+| External B+ tree | 127.65 | 172.30 | 235.55 | 262.30 | 199.55 | 237.75 |
+
+On sorted input, the mutable tree retained about 15.07 bytes per `uint32` and 24.67 per `uint64`. The immutable tree used 4.01 and 8.00 respectively. See the [benchmark details](BENCHMARKS.md#poc-14-mutable-and-immutable-trees) for variability, allocation costs and reproduction.
+
+## Choosing an immutable width
 
 Start with 16 separators and measure on your target CPU. In the Apple M3 sweep on 10 million sparse keys, 16 and 32 separators performed similarly for dependency-chained `uint32` NEON lookups. Linear scalar search at width 16 led for `uint64`. To reproduce that scalar strategy, build with `-tags=simdtree_linear` and call `LowerBoundScalar`. The default scalar strategy uses binary search within each node.
 
-## Benchmarks at 100 million keys
+## Immutable benchmarks at 100 million keys
 
 These measurements used sparse keys on an Apple M3 with Go 1.27.2. The Go map led exact membership. SIMDTree had the lowest lower-bound latency among the ordered indexes and used the least memory per key.
 
@@ -62,9 +95,9 @@ Median nanoseconds per query over 10 runs of 65,536 dependent queries on a singl
 
 Query reuse affected the ranking. With 524,288 queries, width-32 linear scalar led the tested SIMDTree variants for exact membership on both key types.
 
-### Writes and memory
+### Bulk builds and memory
 
-**SIMDTree is immutable.** Changing the key set requires building a new tree. The write benchmark measures one complete build from already sorted keys, excluding sorting. SIMDTree validates and bulk loads the keys. The pre-sized map and mutable trees insert them individually. These times cover the entire build and cannot predict single-key update latency.
+Changing the key set of an immutable index requires building a new tree. The write benchmark measures one complete build from already sorted keys, excluding sorting. SIMDTree validates and bulk loads the keys. The pre-sized map and mutable trees insert them individually. These times cover the entire build and cannot predict single-key update latency.
 
 | Index | Build uint32 | Build uint64 | Retained bytes/uint32 key | Retained bytes/uint64 key |
 |---|---:|---:|---:|---:|

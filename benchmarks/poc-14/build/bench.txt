@@ -1,0 +1,46 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  64746583 ns/op	        15.07 retained-B/key	  15066224 retained-bytes	15066224 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  52044792 ns/op	        15.07 retained-B/key	  15066224 retained-bytes	15066224 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  52110666 ns/op	        15.07 retained-B/key	  15066224 retained-bytes	15066224 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  51523125 ns/op	        15.07 retained-B/key	  15066224 retained-bytes	15066224 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  53311042 ns/op	        15.07 retained-B/key	  15066224 retained-bytes	15066224 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  53720833 ns/op	        15.07 retained-B/key	  15066224 retained-bytes	15066224 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  52346459 ns/op	        15.07 retained-B/key	  15066224 retained-bytes	15066224 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  52112042 ns/op	        15.07 retained-B/key	  15066224 retained-bytes	15066224 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  55297375 ns/op	        15.07 retained-B/key	  15066224 retained-bytes	15066224 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  51756334 ns/op	        15.07 retained-B/key	  15066224 retained-bytes	15066224 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    541041 ns/op	         4.006 retained-B/key	   4006008 retained-bytes	 4006008 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    548209 ns/op	         4.006 retained-B/key	   4006008 retained-bytes	 4006008 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    474708 ns/op	         4.006 retained-B/key	   4006008 retained-bytes	 4006008 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    454166 ns/op	         4.006 retained-B/key	   4006008 retained-bytes	 4006008 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    563000 ns/op	         4.006 retained-B/key	   4006008 retained-bytes	 4006008 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    575708 ns/op	         4.006 retained-B/key	   4006008 retained-bytes	 4006008 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    454208 ns/op	         4.006 retained-B/key	   4006008 retained-bytes	 4006008 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    457500 ns/op	         4.006 retained-B/key	   4006008 retained-bytes	 4006008 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    457416 ns/op	         4.006 retained-B/key	   4006008 retained-bytes	 4006008 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint32/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    473834 ns/op	         4.006 retained-B/key	   4006008 retained-bytes	 4006008 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  57175917 ns/op	        24.67 retained-B/key	  24665984 retained-bytes	24665984 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  59013500 ns/op	        24.67 retained-B/key	  24665984 retained-bytes	24665984 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  62508667 ns/op	        24.67 retained-B/key	  24665984 retained-bytes	24665984 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  58940625 ns/op	        24.67 retained-B/key	  24665984 retained-bytes	24665984 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  58126209 ns/op	        24.67 retained-B/key	  24665984 retained-bytes	24665984 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  56760709 ns/op	        24.67 retained-B/key	  24665984 retained-bytes	24665984 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  55892208 ns/op	        24.67 retained-B/key	  24665984 retained-bytes	24665984 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  55782000 ns/op	        24.67 retained-B/key	  24665984 retained-bytes	24665984 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  57322875 ns/op	        24.67 retained-B/key	  24665984 retained-bytes	24665984 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=mutable-w32/mode=build         	       1	  58322000 ns/op	        24.67 retained-B/key	  24665984 retained-bytes	24665984 B/op	  137500 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    723542 ns/op	         8.004 retained-B/key	   8003704 retained-bytes	 8003704 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    599917 ns/op	         8.004 retained-B/key	   8003704 retained-bytes	 8003704 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    620333 ns/op	         8.004 retained-B/key	   8003704 retained-bytes	 8003704 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    609459 ns/op	         8.004 retained-B/key	   8003704 retained-bytes	 8003704 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    613083 ns/op	         8.004 retained-B/key	   8003704 retained-bytes	 8003704 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    611833 ns/op	         8.004 retained-B/key	   8003704 retained-bytes	 8003704 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    618250 ns/op	         8.004 retained-B/key	   8003704 retained-bytes	 8003704 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    586959 ns/op	         8.004 retained-B/key	   8003704 retained-bytes	 8003704 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    590166 ns/op	         8.004 retained-B/key	   8003704 retained-bytes	 8003704 B/op	       5 allocs/op
+BenchmarkCompetitive/key=uint64/keys=1000000/dist=sparse/impl=neon-w32/mode=build            	       1	    586208 ns/op	         8.004 retained-B/key	   8003704 retained-bytes	 8003704 B/op	       5 allocs/op
+PASS
+ok  	github.com/itsmontoya/simdtree/internal/bench	1.380s

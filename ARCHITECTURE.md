@@ -1,8 +1,18 @@
 # Architecture
 
-The public index stores every input key once in a breadth-first multiway tree. Scalar and vector searches share the same layout. The [experiments](EXPERIMENTS.md) compare it with alternative layouts and the [research review](RESEARCH.md) describes its precedents.
+The `immutable` index stores every input key once in a breadth-first multiway tree. Scalar and vector searches share the same layout. The [experiments](EXPERIMENTS.md) compare it with alternative layouts and the [research review](RESEARCH.md) describes its precedents.
 
-## Index contract
+The root package forwards the original API to `immutable`. Both `immutable` and `mutable` use `internal/node` for key constraints, width limits and sorted node search. Single-node searches use `internal/neon` on ARM64 or the configured scalar algorithm elsewhere. The fused NEON and AVX traversals rely on the packed layout and apply only to the immutable tree.
+
+## Mutable B+ tree
+
+`mutable.NewTree[K](width)` creates an empty set. Leaves store up to `width` keys and link to the next leaf for scans. A branch stores one inclusive maximum for each child. Searching for the first maximum at least as large as the query identifies the only child that can contain its lower bound. The maximum fanout is `max(3, width)` so even narrow experiments can split a branch into two branches with at least two children each.
+
+Pages reserve one extra entry for overflow. Insertion splits an overflowing page and propagates the new sibling and updated maxima toward the root. Deletion repairs a page below half full by merging adjacent siblings or transferring a boundary entry. A root with one child collapses. All leaves stay at the same depth. A write touches one search path and at most one sibling per level. Extra capacity, duplicated maxima and pointers increase retained memory.
+
+Readers may share a stable tree. Callers must serialize mutations against all access, including iterator callbacks. Neither copying after first use nor mutating during iteration is supported.
+
+## Immutable index contract
 
 `NewTree` accepts strictly increasing unsigned 32-bit or 64-bit keys and a width of 1 through 128 separators. It rejects duplicates and descending pairs with `ErrUnsortedKeys`, invalid widths with `ErrInvalidWidth` and sizes that exceed the checked allocation arithmetic with `ErrTreeTooLarge`. The tree owns its key array and supports concurrent reads. An empty input and the zero value both describe an empty index.
 
@@ -27,7 +37,7 @@ For a query of 6, the root supplies candidate 7 and slot 1 leads to node 2, wher
 
 `Stats` reports node count, depth in populated levels, separator width, live and allocated lanes, and retained structural bytes. The latter include the tree header and allocated key capacity. Final padding costs at most `W - 1` lanes. The index stores no per-node pointers or separate sorted copy.
 
-## SIMD kernels
+## Immutable SIMD kernels
 
 `LowerBoundScalar` uses binary search inside each node by default. The `simdtree_linear` build tag enables early-exit linear search. The `simdtree_branch_minimized` tag selects unsigned-borrow interval updates when linear selection is disabled. `purego` routes `LowerBound` through the scalar path. All three strategies share the same candidate and child rules. [Scalar comparison](BENCHMARKS.md#poc-04-scalar-multiway-tree)
 
@@ -35,7 +45,7 @@ On ARM64 the fused NEON loop broadcasts the query to four 32-bit or two 64-bit l
 
 On AMD64, `golang.org/x/sys/cpu` checks CPU features and OS vector-state support. Dispatch at lookup entry requires POPCNT and chooses AVX-512F for nodes of at least 64 bytes, then AVX2 for nodes of at least 32 bytes, with scalar fallback. AVX2 flips the sign bit of both operands, compares signed values and extracts one bit per lane. AVX-512F compares unsigned lanes directly into a mask. Both kernels count set bits and return the physical candidate index or the live length on a miss. Guard-page tests place the last live lane beside an inaccessible page. [AMD64 comparison](BENCHMARKS.md#poc-09-amd64)
 
-## Ordered access
+## Immutable ordered access
 
 `All`, `From` and `Scan` use the same in-order traversal. For a nonzero start, slot selection uses NEON on native ARM64 and a portable linear search elsewhere. The first selected subtree can straddle the start key. Every later subtree qualifies in full. The traversal visits each separator between its child intervals and propagates early termination back up the call stack. `Scan` stops as soon as the caller's buffer fills. [Ordered access](BENCHMARKS.md#poc-11-ordered-access)
 
