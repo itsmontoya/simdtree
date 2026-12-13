@@ -1,6 +1,6 @@
 # SIMDTree
 
-SIMDTree is an experimental immutable search index for Go. It stores unsigned keys in contiguous breadth-first nodes and calculates child locations from separator positions. The scalar tree provides the reference for later SIMD comparisons.
+SIMDTree is an experimental immutable search index for Go. It stores unsigned keys in contiguous breadth-first nodes and calculates child locations from separator positions. On ARM64 it uses NEON for lookup. Other architectures and `-tags=purego` use the portable Go traversal.
 
 Construct a tree from strictly increasing `uint32` or `uint64` keys. Named types with either underlying type also work. The tree owns the indexed keys and supports concurrent reads.
 
@@ -27,6 +27,6 @@ func main() {
 }
 ```
 
-The second constructor argument is the number of separators per node. It accepts widths from 1 through 128. The `LowerBound` boolean reports whether a stored key exists at or above the query. `Stats` reports depth, live and allocated lanes, and structural retained bytes.
+The second constructor argument is the number of separators per node. It accepts widths from 1 through 128. The `LowerBound` boolean reports whether a stored key exists at or above the query. `LowerBoundScalar` exposes the portable traversal for direct comparison on the same index. `Stats` reports depth, live and allocated lanes, and structural retained bytes.
 
 See the [architecture](ARCHITECTURE.md), [benchmark protocol and results](BENCHMARKS.md), and [research review](RESEARCH.md).

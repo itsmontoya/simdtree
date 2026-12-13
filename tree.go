@@ -1,6 +1,10 @@
 package simdtree
 
-import "unsafe"
+import (
+	"unsafe"
+
+	"github.com/itsmontoya/simdtree/internal/neon"
+)
 
 // NewTree builds a tree from strictly increasing keys in unsigned order.
 // Width is the number of separators per node and must be in [1, 128].
@@ -48,6 +52,15 @@ func (t *Tree[K]) Contains(query K) (ok bool) {
 // LowerBound returns the least indexed key at or above query.
 // It returns zero and false if no such key exists.
 func (t *Tree[K]) LowerBound(query K) (value K, ok bool) {
+	if neon.Available {
+		return neon.LowerBound(t.keys, t.length, t.width, t.nodes, query)
+	}
+
+	return t.LowerBoundScalar(query)
+}
+
+// LowerBoundScalar uses the portable Go traversal for the same query and layout.
+func (t *Tree[K]) LowerBoundScalar(query K) (value K, ok bool) {
 	for node := 0; node < t.nodes; {
 		var keys = t.liveKeys(node)
 		var slot = lowerBoundSlot(keys, query)

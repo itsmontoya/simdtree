@@ -1,0 +1,31 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+                                 │ benchmarks/poc-05/slot/bench.txt │  benchmarks/poc-05/fused/bench.txt   │
+                                 │              sec/op              │    sec/op     vs base                │
+point uint32 1000 neon-w8                              42.91n ± 12%   30.71n ±  1%  -28.44% (p=0.000 n=10)
+point uint32 1000 neon-w16                             36.22n ±  1%   28.32n ±  1%  -21.80% (p=0.000 n=10)
+point uint32 4194304 neon-w8                           93.77n ±  1%   68.10n ±  0%  -27.37% (p=0.000 n=10)
+point uint32 4194304 neon-w16                          81.36n ±  0%   62.69n ±  6%  -22.95% (p=0.001 n=10)
+point uint32 10000000 neon-w8                          134.2n ±  4%   100.9n ±  7%  -24.79% (p=0.000 n=10)
+point uint32 10000000 neon-w16                        100.25n ±  7%   76.75n ± 11%  -23.44% (p=0.002 n=10)
+point uint64 1000 neon-w8                              43.81n ±  0%   33.34n ±  0%  -23.91% (p=0.000 n=10)
+point uint64 1000 neon-w16                             41.00n ±  0%   32.70n ±  0%  -20.23% (p=0.000 n=10)
+point uint64 4194304 neon-w8                          117.95n ±  6%   91.11n ±  6%  -22.76% (p=0.000 n=10)
+point uint64 4194304 neon-w16                         109.10n ± 10%   86.72n ± 12%  -20.51% (p=0.001 n=10)
+point uint64 10000000 neon-w8                          187.6n ±  4%   166.0n ± 10%  -11.54% (p=0.000 n=10)
+point uint64 10000000 neon-w16                         158.3n ± 11%   132.9n ±  9%  -16.01% (p=0.000 n=10)
+chained uint32 1000 neon-w8                            44.75n ±  0%   33.80n ±  1%  -24.47% (p=0.000 n=10)
+chained uint32 1000 neon-w16                           38.28n ±  1%   32.05n ±  0%  -16.29% (p=0.000 n=10)
+chained uint32 4194304 neon-w8                         97.73n ±  0%   76.58n ±  1%  -21.65% (p=0.002 n=10)
+chained uint32 4194304 neon-w16                        86.05n ± 11%   68.95n ±  1%  -19.87% (p=0.000 n=10)
+chained uint32 10000000 neon-w8                       136.50n ±  7%   98.07n ±  8%  -28.15% (p=0.000 n=10)
+chained uint32 10000000 neon-w16                      109.70n ± 12%   78.88n ±  5%  -28.10% (p=0.000 n=10)
+chained uint64 1000 neon-w8                            44.84n ±  1%   35.27n ±  0%  -21.34% (p=0.000 n=10)
+chained uint64 1000 neon-w16                           42.13n ±  1%   35.55n ±  0%  -15.61% (p=0.000 n=10)
+chained uint64 4194304 neon-w8                        119.85n ±  6%   90.27n ±  6%  -24.68% (p=0.000 n=10)
+chained uint64 4194304 neon-w16                       105.70n ±  7%   92.38n ± 14%  -12.60% (p=0.016 n=10)
+chained uint64 10000000 neon-w8                        189.4n ±  5%   160.1n ± 20%  -15.49% (p=0.009 n=10)
+chained uint64 10000000 neon-w16                       166.4n ±  8%   151.4n ± 11%   -8.98% (p=0.043 n=10)
+geomean                                                84.55n         66.75n        -21.05%
