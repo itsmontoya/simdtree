@@ -5,9 +5,22 @@ import (
 
 	"github.com/dmitrydikun/bptree"
 	"github.com/google/btree"
-	"github.com/itsmontoya/simdtree"
+	"github.com/itsmontoya/simdtree/immutable"
 	"github.com/itsmontoya/simdtree/internal/neon"
+	"github.com/itsmontoya/simdtree/mutable"
 )
+
+func makeMutableCompetitor[K key](keys []K) (c competitor[K], err error) {
+	var tree *mutable.Tree[K]
+	if tree, err = mutable.NewTree[K](32); err != nil {
+		return c, err
+	}
+	for _, k := range keys {
+		tree.Insert(k)
+	}
+
+	return competitor[K]{contains: tree.Contains, bound: tree.LowerBound, read: tree.Scan}, nil
+}
 
 func makeMapCompetitor[K key](keys []K) (c competitor[K], err error) {
 	var entries = make(map[K]struct{}, len(keys))
@@ -81,8 +94,8 @@ func makeBPlusCompetitor[K uint32 | uint64](keys []K) (c competitor[K], err erro
 }
 
 func makeTreeCompetitor[K key](keys []K, width int, scalar bool) (c competitor[K], err error) {
-	var tree *simdtree.Tree[K]
-	if tree, err = simdtree.NewTree(keys, width); err != nil {
+	var tree *immutable.Tree[K]
+	if tree, err = immutable.NewTree(keys, width); err != nil {
 		return c, err
 	}
 

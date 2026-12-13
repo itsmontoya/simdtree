@@ -1,5 +1,5 @@
 //go:build simdtree_linear
 
-package simdtree
+package node
 
 const scalarSlot = scalarSlotLinear

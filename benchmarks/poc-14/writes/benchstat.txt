@@ -1,0 +1,11 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+              │  mutable-w32  │                 map                  │                google                 │                bplus                 │
+              │    sec/key    │   sec/key     vs base                │    sec/key     vs base                │   sec/key     vs base                │
+insert uint32   170.00n ± 30%   17.24n ± 23%  -89.86% (p=0.000 n=10)   172.50n ±  7%        ~ (p=0.739 n=10)   235.55n ± 8%  +38.56% (p=0.000 n=10)
+insert uint64   208.50n ± 15%   36.08n ±  9%  -82.70% (p=0.000 n=10)   225.95n ±  9%        ~ (p=0.101 n=10)   262.30n ± 1%  +25.80% (p=0.001 n=10)
+delete uint32   102.50n ±  5%   21.19n ±  8%  -79.33% (p=0.000 n=10)   151.60n ± 46%  +47.90% (p=0.000 n=10)   199.55n ± 7%  +94.68% (p=0.000 n=10)
+delete uint64   171.50n ± 12%   41.74n ± 10%  -75.66% (p=0.000 n=10)   184.65n ±  4%   +7.67% (p=0.023 n=10)   237.75n ± 7%  +38.63% (p=0.000 n=10)
+geomean          158.0n         27.23n        -82.76%                   181.7n        +15.03%                   232.7n       +47.27%

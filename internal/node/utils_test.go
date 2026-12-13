@@ -1,8 +1,9 @@
-package simdtree
+package node
 
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"testing"
 )
 
@@ -28,7 +29,7 @@ func benchmarkScalarSlots[K Key](b *testing.B) {
 			}
 
 			b.Run("impl=binary", func(b *testing.B) {
-				benchmarkScalarSlot(b, keys, queries, lowerBoundSlot[K])
+				benchmarkScalarSlot(b, keys, queries, ScalarSlot[K])
 			})
 			b.Run("impl=linear", func(b *testing.B) {
 				benchmarkScalarSlot(b, keys, queries, lowerBoundSlotLinear[K])
@@ -50,4 +51,31 @@ func benchmarkScalarSlot[K Key](b *testing.B, keys, queries []K, selectSlot func
 	}
 
 	benchmarkSlotChecksum = checksum
+}
+
+func Test_Slot(t *testing.T) {
+	t.Run("uint32", checkSlots[uint32])
+	t.Run("uint64", checkSlots[uint64])
+}
+
+func checkSlots[K Key](t *testing.T) {
+	var keys [MaxWidth]K
+	var maximum = ^K(0)
+	for i := range keys {
+		keys[i] = maximum/2 - MaxWidth + K(2*i)
+	}
+
+	keys[MaxWidth-1] = maximum
+	for width := 0; width <= len(keys); width++ {
+		var live = keys[:width]
+		for _, query := range []K{0, keys[0], keys[0] + 1, maximum / 2, maximum - 1, maximum} {
+			var want, _ = slices.BinarySearch(live, query)
+			if got := Slot(live, query); got != want {
+				t.Fatalf("Slot width %d query %d = %d, want %d", width, query, got, want)
+			}
+			if got := ScalarSlot(live, query); got != want {
+				t.Fatalf("ScalarSlot width %d query %d = %d, want %d", width, query, got, want)
+			}
+		}
+	}
 }

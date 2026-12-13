@@ -265,9 +265,9 @@ GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc06-sweep \
   -bench '^BenchmarkSearch$/^key=(uint32|uint64)$/^keys=(1000|4194304|10000000)$/^dist=sparse$/^mode=(point|chained)$/^access=mixed$/^impl=(stdlib|eytzinger-go|eytzinger-prefetch64|scalar-w(2|4|7|8|15|16|31|32|63|64|128)|neon-w(2|4|7|8|15|16|31|32|63|64|128))$' \
   -count=10 -benchtime=20ms -args -sizes=1000,4194304,10000000 \
   -modes=point,chained -distributions=sparse -patterns=mixed -queries=131072
-GOMAXPROCS=1 SIMDTREE_BENCH_PACKAGE=. sh scripts/benchmark.sh /tmp/simdtree-poc06-alignment \
+GOMAXPROCS=1 SIMDTREE_BENCH_PACKAGE=./immutable sh scripts/benchmark.sh /tmp/simdtree-poc06-alignment \
   -tags=simdtree_linear -bench '^BenchmarkNodeAlignment$' -count=10 -benchtime=20ms
-GOMAXPROCS=1 SIMDTREE_BENCH_PACKAGE=. sh scripts/benchmark.sh /tmp/simdtree-poc06-addressing \
+GOMAXPROCS=1 SIMDTREE_BENCH_PACKAGE=./immutable sh scripts/benchmark.sh /tmp/simdtree-poc06-addressing \
   -tags=simdtree_linear -bench '^BenchmarkChildAddress$' -count=10 -benchtime=20ms
 GOMAXPROCS=1 SIMDTREE_BENCH_PACKAGE=./internal/neon sh scripts/benchmark.sh /tmp/simdtree-poc06-reduction \
   -bench '^BenchmarkSlotReduction$' -count=10 -benchtime=30ms
@@ -492,4 +492,35 @@ GOMAXPROCS=4 GOMEMLIMIT=8GiB sh scripts/benchmark.sh /tmp/simdtree-competitive \
   -modes=point,chained,parallel,scan-short,scan-long
 benchstat -filter '.unit:ns/op' -row '/op,/mode,/access,/key,/keys' \
   -col /impl -ignore .fullname /tmp/simdtree-competitive/bench.txt
+```
+
+## POC-14 mutable and immutable trees
+
+The [README](README.md#mutable-reads-and-writes-at-1-million-keys) compares the two width-32 trees with the same external indexes as POC-13. Tests used the Apple M3, Go 1.27.2, GOMAXPROCS=1 and ten repetitions. The immutable tree uses fused NEON point lookup. The mutable tree uses NEON inside individual pages. The original root layout benchmarks now live in `./immutable` and scalar slot benchmarks in `./internal/node`.
+
+### Incremental writes
+
+Each sample starts with a fresh index filled in ascending order with one million even keys. A seeded permutation selects 65,536 distinct odd keys in random order. For inserts, all are absent. For deletes, the same keys are added before timing. The map reserves space for the full set. Times include one adapter call per key. Setup, checking membership after each batch and undoing changes are outside timing. In the [raw output](benchmarks/poc-14/writes/bench.txt), ns/op and allocation metrics refer to the complete batch. [Benchstat](benchmarks/poc-14/writes/benchstat.txt) compares average ns/key across batches.
+
+The mutable tree took median 170.00 and 208.50 ns per insert for uint32 and uint64. The sample did not establish an insertion advantage over Google B-tree. Median deletes took 102.50 and 171.50 ns. The Go map led all four measurements. Sorted construction left spare room in most leaves. These batches measure gap updates in that state. They do not establish sustained churn performance, split latency or concurrent write throughput. Splits can allocate new pages.
+
+### Read and storage tradeoffs
+
+The [read runs](benchmarks/poc-14/reads/benchstat.txt) used one million sorted sparse keys and the warmed mixed POC-13 query protocol. Mutable lower bounds took 105.80 and 178.10 ns for uint32 and uint64, against 57.57 and 72.32 ns for immutable. Mutable scans of 16 keys took 123.65 and 185.4 ns, with substantial variation on uint32. Mutable exact membership trailed both external trees on uint64 and led them on uint32.
+
+[Construction](benchmarks/poc-14/build/benchstat.txt) used ascending insertion for mutable and sorted bulk loading for immutable. Median build times were 52.23 and 57.72 ms for mutable and 0.47 and 0.61 ms for immutable. Mutable retained 15.07 and 24.67 bytes/key versus 4.006 and 8.004 for immutable, using the POC-13 post-GC heap method. Linked pages support local edits, with a substantial memory and lookup cost on this workload.
+
+### Reproduction on ARM64
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree14-writes \
+  -bench '^BenchmarkUpdates$' -count=10 -benchtime=1x
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree14-reads \
+  -bench '^BenchmarkCompetitive$/./././^impl=(mutable-w32|neon-w32|map|google|bplus)$' \
+  -count=10 -benchtime=65536x -args -sizes=1000000 -distributions=sparse \
+  -queries=65536 -patterns=mixed -modes=chained,scan-short
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree14-build \
+  -bench '^BenchmarkCompetitive$/./././^impl=(mutable-w32|neon-w32)$' \
+  -count=10 -benchtime=1x -args -sizes=1000000 -distributions=sparse -modes=build
+benchstat -filter '.unit:ns/key' -row /op,/key -col /impl -ignore .fullname /tmp/simdtree14-writes/bench.txt
 ```
