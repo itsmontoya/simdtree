@@ -1,6 +1,7 @@
 package simdtree
 
 import (
+	"iter"
 	"unsafe"
 
 	"github.com/itsmontoya/simdtree/internal/avx"
@@ -42,6 +43,62 @@ type Tree[K Key] struct {
 // Len returns the number of indexed keys.
 func (t *Tree[K]) Len() (length int) {
 	return t.length
+}
+
+// All yields every indexed key in ascending order.
+func (t *Tree[K]) All() (keys iter.Seq[K]) {
+	return t.From(0)
+}
+
+// From yields keys in ascending order starting at the first key at least start.
+// Breaking out of the loop stops traversal immediately.
+func (t *Tree[K]) From(start K) (keys iter.Seq[K]) {
+	return func(yield func(K) bool) {
+		if t.nodes > 0 {
+			t.visit(0, start, yield)
+		}
+	}
+}
+
+// Scan copies up to len(dst) ascending keys at or above start into dst.
+func (t *Tree[K]) Scan(start K, dst []K) (count int) {
+	if t.nodes == 0 || len(dst) == 0 {
+		return 0
+	}
+
+	t.visit(0, start, func(key K) bool {
+		dst[count] = key
+		count++
+		return count < len(dst)
+	})
+	return count
+}
+
+func (t *Tree[K]) visit(node int, start K, yield func(K) bool) (more bool) {
+	var keys = t.liveKeys(node)
+	var slot int
+	if start != 0 {
+		slot = neon.Slot(keys, start)
+	}
+
+	// Only the first child can straddle start. Subsequent subtrees qualify
+	// in full, including the rightmost child after the last separator.
+	var child = node*(t.width+1) + 1 + slot
+	if child < t.nodes && !t.visit(child, start, yield) {
+		return false
+	}
+
+	for _, key := range keys[slot:] {
+		if !yield(key) {
+			return false
+		}
+		child++
+		if child < t.nodes && !t.visit(child, 0, yield) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // Contains reports whether the tree contains query.
