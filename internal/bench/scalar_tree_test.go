@@ -3,26 +3,26 @@ package bench
 import (
 	"unsafe"
 
-	"github.com/itsmontoya/simdtree"
+	"github.com/itsmontoya/simdtree/immutable"
 )
 
 func newScalarTree[K key](keys []K, width int) (s *scalarTree[K], err error) {
-	var t *simdtree.Tree[K]
-	if t, err = simdtree.NewTree(keys, width); err != nil {
+	var t *immutable.Tree[K]
+	if t, err = immutable.NewTree(keys, width); err != nil {
 		return nil, err
 	}
 
 	return (*scalarTree[K])(t), nil
 }
 
-type scalarTree[K key] simdtree.Tree[K]
+type scalarTree[K key] immutable.Tree[K]
 
 func (s *scalarTree[K]) lowerBound(query K) (value K, ok bool) {
-	return (*simdtree.Tree[K])(s).LowerBoundScalar(query)
+	return (*immutable.Tree[K])(s).LowerBoundScalar(query)
 }
 
 func (s *scalarTree[K]) footprint() (f footprint) {
-	var stats = (*simdtree.Tree[K])(s).Stats()
+	var stats = (*immutable.Tree[K])(s).Stats()
 	var item K
 	return footprint{
 		bytes:       stats.RetainedBytes,

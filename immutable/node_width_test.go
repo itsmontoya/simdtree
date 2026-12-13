@@ -1,4 +1,4 @@
-package simdtree
+package immutable
 
 import (
 	"fmt"

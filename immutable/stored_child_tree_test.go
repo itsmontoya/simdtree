@@ -1,15 +1,17 @@
-package simdtree
+package immutable
 
 import (
 	"slices"
 	"testing"
 	"unsafe"
+
+	"github.com/itsmontoya/simdtree/internal/node"
 )
 
 func newStoredChildTree[K Key](tree *Tree[K]) (s *storedChildTree[K]) {
 	s = &storedChildTree[K]{tree: tree, bases: make([]int, tree.nodes)}
-	for node := range s.bases {
-		s.bases[node] = node*(tree.width+1) + 1
+	for index := range s.bases {
+		s.bases[index] = index*(tree.width+1) + 1
 	}
 
 	return s
@@ -22,9 +24,9 @@ type storedChildTree[K Key] struct {
 
 func (s *storedChildTree[K]) lowerBound(query K) (value K, ok bool) {
 	var t = s.tree
-	for node := 0; node < t.nodes; {
-		var keys = t.liveKeys(node)
-		var slot = lowerBoundSlot(keys, query)
+	for index := 0; index < t.nodes; {
+		var keys = t.liveKeys(index)
+		var slot = node.ScalarSlot(keys, query)
 		if slot < len(keys) {
 			value, ok = keys[slot], true
 			if value == query {
@@ -32,7 +34,7 @@ func (s *storedChildTree[K]) lowerBound(query K) (value K, ok bool) {
 			}
 		}
 
-		node = s.bases[node] + slot
+		index = s.bases[index] + slot
 	}
 
 	return value, ok
