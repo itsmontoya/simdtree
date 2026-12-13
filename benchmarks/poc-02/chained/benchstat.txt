@@ -1,0 +1,13 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+                     │   stdlib    │             branchless              │
+                     │   sec/op    │   sec/op     vs base                │
+uint32 1000 mixed      37.20n ± 8%   31.90n ± 0%  -14.26% (p=0.000 n=10)
+uint32 32768 mixed     56.10n ± 1%   46.73n ± 1%  -16.71% (p=0.000 n=10)
+uint32 4194304 mixed   134.6n ± 8%   185.2n ± 8%  +37.56% (p=0.000 n=10)
+uint64 1000 mixed      37.12n ± 1%   30.20n ± 0%  -18.65% (p=0.000 n=10)
+uint64 32768 mixed     68.86n ± 4%   71.84n ± 6%   +4.33% (p=0.011 n=10)
+uint64 4194304 mixed   280.2n ± 5%   439.6n ± 6%  +56.86% (p=0.000 n=10)
+geomean                76.55n        80.06n        +4.57%
