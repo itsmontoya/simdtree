@@ -61,6 +61,29 @@ The `LowerBound` boolean reports whether a stored key exists at or above the que
 
 `tree.All()` visits every key once in ascending order. `tree.From(start)` seeks to the first key greater than or equal to `start` and then walks the remaining keys in order. Both iterators stop when the caller breaks out of the loop. For bounded reads, `count := tree.Scan(start, dst)` fills `dst[:count]` with up to `len(dst)` keys.
 
+### Experimental KV usage
+
+**Repository only.** Go restricts imports of [internal/kv](internal/kv) to this module's package tree. The index is immutable. Supply strictly increasing `uint32` or `uint64` keys and an equal number of values in matching order. To change entries, build a new index.
+
+```go
+keys := []uint64{10, 20, 30}
+values := []string{"ten", "twenty", "thirty"}
+index, err := kv.NewTree(keys, values)
+if err != nil {
+	panic(err)
+}
+
+fmt.Println(index.Get(20))        // twenty true
+fmt.Println(index.LowerBound(15)) // 20 twenty true
+for key, value := range index.From(15) {
+	fmt.Println(key, value) // 20 twenty, then 30 thirty
+}
+```
+
+`Get` returns the value and a presence flag. A missing key returns the value type's zero value and false. `LowerBound` and `From` start at the first key greater than or equal to the query.
+
+Run the [complete example](internal/kv/example_test.go) from the repository root with `go test ./internal/kv -run '^ExampleTree$' -v`.
+
 ## Mutable reads and writes at 1 million keys
 
 Median nanoseconds per key over ten runs on Apple M3, Go 1.27.2, one goroutine. Reads used 65,536 dependent queries with equal hits and misses. Each write run inserted 65,536 distinct keys into random gaps in a sorted set of one million even keys, or deleted those additional keys from a freshly prepared set. The map was pre-sized.
