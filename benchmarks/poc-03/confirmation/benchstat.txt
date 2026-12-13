@@ -1,0 +1,12 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+                       │    stdlib    │              branchless               │             eytzinger-go              │           eytzinger-arm64            │         eytzinger-prefetch64         │         eytzinger-prefetch128         │             stdlib-direct             │
+                       │    sec/op    │    sec/op      vs base                │    sec/op      vs base                │    sec/op     vs base                │    sec/op     vs base                │    sec/op      vs base                │    sec/op     vs base                 │
+point uint32 4194304      96.40n ± 9%   143.95n ± 11%  +49.33% (p=0.000 n=10)    46.13n ± 11%  -52.14% (p=0.000 n=10)    47.32n ± 7%  -50.91% (p=0.000 n=10)   34.27n ± 11%  -64.45% (p=0.000 n=10)    41.87n ± 13%  -56.57% (p=0.000 n=10)    94.81n ± 7%       ~ (p=0.853 n=10)
+point uint64 4194304     160.30n ± 5%   168.80n ±  7%   +5.30% (p=0.011 n=10)    75.93n ±  5%  -52.63% (p=0.000 n=10)    81.45n ± 3%  -49.19% (p=0.000 n=10)   51.62n ±  3%  -67.80% (p=0.000 n=10)    61.29n ±  4%  -61.77% (p=0.000 n=10)   160.35n ± 4%       ~ (p=0.645 n=10)
+chained uint32 4194304    96.77n ± 8%   163.60n ± 10%  +69.06% (p=0.000 n=10)    94.62n ±  7%        ~ (p=0.796 n=10)   109.90n ± 7%  +13.57% (p=0.000 n=10)   65.93n ± 12%  -31.86% (p=0.000 n=10)    88.43n ±  5%   -8.62% (p=0.001 n=10)
+chained uint64 4194304   160.50n ± 2%   296.05n ±  7%  +84.45% (p=0.000 n=10)   156.95n ± 10%        ~ (p=0.393 n=10)   174.30n ± 5%   +8.60% (p=0.003 n=10)   97.42n ±  4%  -39.30% (p=0.000 n=10)   116.10n ±  4%  -27.66% (p=0.000 n=10)
+geomean                   124.5n         185.2n        +48.81%                   84.93n        -31.77%                   92.70n       -25.53%                  58.06n        -53.35%                   71.64n        -42.44%                   123.3n       -0.82%                ¹
+¹ benchmark set differs from baseline; geomeans may not be comparable

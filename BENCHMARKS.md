@@ -114,3 +114,34 @@ GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc02-branchless \
   -bench '^BenchmarkSearch$/^key=uint64$/^keys=4194304$/^dist=sparse$/^mode=point$/^access=mixed$/^impl=branchless$' \
   -count=10 -benchtime=20ms -args -sizes=4194304 -distributions=sparse -queries=131072
 ```
+
+## POC-03 Eytzinger baselines
+
+The heap uses one-based breadth-first indices and fills live slots from sorted input by an in-order walk. Search takes the left edge on equality. When the traversal exits the heap, shifting away trailing right edges plus the last left edge recovers the last lower-bound candidate. Index zero denotes an absent candidate. Ordered scans follow in-order successors in the same array.
+
+All four Eytzinger variants own an identical 128-byte-aligned heap. The portable variant uses an unsigned subtraction borrow to choose the next child. The ARM64 variants use the same unsigned comparison and candidate recovery, with one assembly call per lookup. The no-hint path controls for the assembly traversal and call overhead. The two hint paths use a 64- or 128-byte descendant group, corresponding to four or five levels ahead for `uint32` and three or four levels ahead for `uint64`. A hint address is formed only when shifting the current node left by the prefetch distance stays within the live heap. Native tests verify the allocation address. The linked binary contains the expected `prfm pldl1keep` instructions. [ARM64 disassembly](benchmarks/poc-03/arm64-disassembly.txt)
+
+On Apple M3, the main comparison used Go 1.27.2, `GOMAXPROCS=1`, a 131,072-query mixed hit/gap-miss trace, and ten 20 ms samples per case. Medians below are dependency-chained ns/query on sparse keys.
+
+| Keys | Width | Standard library | Branch-minimized | Go Eytzinger | ARM64 no hint | 64 B hint | 128 B hint |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 32 bit | 36.34 | 31.41 | 22.55 | 26.95 | 27.55 | 27.54 |
+| 1,000 | 64 bit | 35.82 | 30.12 | 20.96 | 25.61 | 26.06 | 26.02 |
+| 4,194,304 | 32 bit | 132.60 | 168.65 | 105.75 | 114.00 | 60.42 | 77.80 |
+| 4,194,304 | 64 bit | 287.4 | 449.0 | 225.4 | 219.7 | 116.1 | 131.2 |
+| 10,000,000 | 32 bit | 209.1 | 281.6 | 245.3 | 263.8 | 129.5 | 147.1 |
+| 10,000,000 | 64 bit | 274.1 | 353.4 | 392.4 | 403.9 | 165.3 | 171.3 |
+
+At 1,000 keys, the Go heap led both the point loop and the chained track. The 64 B hint increased median point time by 16–22% relative to the unhinted ARM64 path. At 4.2M and 10M keys, it led both tracks, reducing matched chained time by 47–59%. At 10M keys, the ordinary point loop took 64.98 and 77.24 ns/query for the hinted heap, versus 169.40 and 213.90 ns for standard binary search. The unhinted Eytzinger variants lost to standard binary search on the 10M-key chained workloads. [Comparison statistics](benchmarks/poc-03/comparison/benchstat.txt), [Matched hint statistics](benchmarks/poc-03/comparison/prefetch-benchstat.txt), [Raw comparison](benchmarks/poc-03/comparison/bench.txt)
+
+A clustered workload at 4.2M keys with seed 20261213 confirmed the 64 B hint as the fastest measured variant in both tracks. Its chained medians were 65.93 and 97.42 ns/query, which were 40% and 44% below the matched unhinted ARM64 medians. Keep the portable Go heap as the small-set control and the 64 B hint as the large-set control on this host. The hint geometry and timing comparison provide no measurement of cache-line size or miss counts. [Confirmation statistics](benchmarks/poc-03/confirmation/prefetch-benchstat.txt), [Raw confirmation](benchmarks/poc-03/confirmation/bench.txt)
+
+All 1,040 lookup measurements reported zero B/op and allocations/op. The Go and ARM64 heaps retain the same allocated key storage. On this host their structural size is the key bytes plus 176 B for the heap header, index zero and reserved alignment space, compared with the sorted adapter's key bytes plus 24 B. Occupancy excludes the reserved alignment space and counts the unused logical slot zero.
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc03 \
+  -count=10 -benchtime=20ms -args -sizes=1000,4194304,10000000 \
+  -modes=point,chained -distributions=sparse -patterns=mixed -queries=131072
+benchstat -filter '.unit:ns/op' -col /impl -row '/mode,/key,/keys' \
+  -ignore .fullname /tmp/simdtree-poc03/bench.txt
+```
