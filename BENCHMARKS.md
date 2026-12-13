@@ -331,3 +331,16 @@ GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc08 -tags=simdtree_linear -
 benchstat -filter '.unit:ns/op' -row '/key,/keys,/mode' -col '/impl@(mapped-w16 blocked-w16 recursive-w16 veb levels-w16 levels-w32-16 neon-w16 eytzinger-prefetch64)' -ignore .fullname /tmp/simdtree-poc08/bench.txt
 benchstat -filter '.unit:ns/op' -row '/key,/keys,/mode' -col '/impl@(blocked-w16 recursive-w16)' -ignore .fullname /tmp/simdtree-poc08/bench.txt
 ```
+
+## POC-09 AMD64
+
+The Intel Xeon 6975P-C GitHub VM ran Go 1.24.13 on Linux with GOMAXPROCS=1. Ten repeats used 131,072 mixed queries over 10M sparse keys. The table reports the lowest observed dependency-chained medians in ns/query and separator counts in parentheses.
+
+| Type | Standard | Linear | AVX2 with AVX-512 disabled | AVX-512 |
+|---|---:|---:|---:|---:|
+| uint32 |295.15|170.05 (32)|178.00 (16)|123.55 (64)|
+| uint64 |381.25|220.90 (16)|241.30 (64)|190.55 (16)|
+
+AVX-512 led this sweep. The uint32 medians at 16 and 32 separators were close at 127.2 and 127.4 ns. The separate AVX2 run trailed the best linear medians. VM scheduling and separate processes limit small-difference claims. The x64 Eytzinger control uses portable Go without prefetch. Native guard-page, differential, feature-disabled, pure-Go, race and vet checks passed. All 1,280 lookup samples reported zero allocations. [Validation run](https://github.com/itsmontoya/simdtree/actions/runs/49015868331)
+
+The [workflow](.github/workflows/amd64.yml) records both command lines. Run it on an x64 runner or use the adjacent environment files to repeat each command. Compare the [default dispatch](benchmarks/poc-09/default/benchstat.txt) and [AVX2-only](benchmarks/poc-09/avx2/benchstat.txt) summaries. The smaller 1K case and independent point results are included in both.
