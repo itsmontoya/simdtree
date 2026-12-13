@@ -1,0 +1,39 @@
+Command arguments (one per line)
+go
+test
+./internal/kv
+-run
+^$
+-bench
+^BenchmarkSearch$
+-benchmem
+-bench
+^BenchmarkKV$/./././^op=(hit|mixed)$
+-count=10
+-benchtime=32768x
+-timeout=30m
+
+Environment
+Darwin 25.5.0
+ProductName:		macOS
+ProductVersion:		26.5.2
+BuildVersion:		25F84
+hw.optional.neon: unavailable
+hw.optional.avx2_0: unavailable
+hw.optional.avx512f: unavailable
+hw.cachelinesize: unavailable
+go version go1.27.2 darwin/arm64
+{
+	"CGO_ENABLED": "1",
+	"GOAMD64": "",
+	"GOARCH": "arm64",
+	"GOARM64": "v8.0",
+	"GOEXPERIMENT": "",
+	"GOFLAGS": "",
+	"GOOS": "darwin"
+}
+GOMAXPROCS=1
+GOMEMLIMIT=default
+GODEBUG=default
+be578bf310d126ac565716e6a5fae7b6f0506cc9
+Worktree has local changes

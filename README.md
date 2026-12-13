@@ -110,6 +110,19 @@ Changing the key set of an immutable index requires building a new tree. The wri
 
 Retained heap excludes the input slice. The host compressed memory during the largest `uint64` B+ tree read test. See the [full comparison](BENCHMARKS.md#poc-13-native-map-b-tree-and-b-tree) for smaller datasets, four-reader throughput, scans and reproduction commands, or inspect the [raw reads](benchmarks/poc-13/large/bench.txt) and [builds](benchmarks/poc-13/large-build/bench.txt).
 
+## Experimental key-value benchmarks
+
+The [immutable KV experiment](BENCHMARKS.md#poc-15-immutable-kv) is internal. Both public packages remain ordered sets. On Apple M3 with 262,144 `uint64` keys and 64-byte values, the split tree and sorted slices each retained 72 bytes per entry. The pre-sized map retained about 160 bytes per entry.
+
+| Index | Exact lookup, 50% hits | Scan 16 entries |
+|---|---:|---:|
+| Split KV tree | 76.48 ns | 209.05 ns |
+| Sorted slices | 93.78 ns | 236.65 ns |
+| Go map | 36.50 ns | — |
+| External B+ tree | 75.82 ns | 363.00 ns |
+
+These are medians of ten runs with independent queries. Maps led mixed exact lookups at all six value sizes. The split tree's scan advantage over sorted slices disappeared with 256-byte values.
+
 ## Running tests and benchmarks
 
 Run from the repository root. These commands test both packages and benchmark the width-32 mutable tree at one million keys. For inserts and deletes, read `ns/key` because `ns/op` measures a batch of 65,536 updates.
