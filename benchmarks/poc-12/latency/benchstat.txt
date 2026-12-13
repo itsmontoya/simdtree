@@ -1,0 +1,29 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+        │    stdlib     │         eytzinger-prefetch64          │              scalar-w16               │               neon-w16                │               neon-w32                │
+        │ p50-clock-sec │ p50-clock-sec  vs base                │ p50-clock-sec  vs base                │ p50-clock-sec  vs base                │ p50-clock-sec  vs base                │
+uint32    229.50n ± 46%    42.00n ± 98%  -81.70% (p=0.000 n=10)     83.00n ± 0%  -63.83% (p=0.000 n=10)     83.00n ± 0%  -63.83% (p=0.000 n=10)    83.00n ±  0%  -63.83% (p=0.000 n=10)
+uint64    187.50n ± 33%    83.00n ± 51%  -55.73% (p=0.000 n=10)     83.00n ± 0%  -55.73% (p=0.000 n=10)     83.00n ± 0%  -55.73% (p=0.000 n=10)    83.00n ± 51%  -55.73% (p=0.000 n=10)
+geomean    207.4n          59.04n        -71.54%                    83.00n       -59.99%                    83.00n       -59.99%                   83.00n        -59.99%
+
+        │    stdlib     │         eytzinger-prefetch64          │              scalar-w16               │               neon-w16                │                neon-w32                │
+        │ p95-clock-sec │ p95-clock-sec  vs base                │ p95-clock-sec  vs base                │ p95-clock-sec  vs base                │ p95-clock-sec   vs base                │
+uint32    458.00n ± 36%   167.00n ± 25%  -63.54% (p=0.000 n=10)    84.00n ±  0%  -81.66% (p=0.000 n=10)     84.00n ± 0%  -81.66% (p=0.000 n=10)    84.00n ±   0%  -81.66% (p=0.000 n=10)
+uint64    354.00n ± 29%   167.00n ± 25%  -52.82% (p=0.000 n=10)    84.00n ± 49%  -76.27% (p=0.000 n=10)    125.00n ± 0%  -64.69% (p=0.000 n=10)   125.00n ± 100%  -64.69% (p=0.000 n=10)
+geomean    402.7n          167.0n        -58.53%                   84.00n        -79.14%                    102.5n       -74.55%                   102.5n         -74.55%
+
+        │    stdlib     │         eytzinger-prefetch64          │              scalar-w16               │               neon-w16                │               neon-w32                │
+        │ p99-clock-sec │ p99-clock-sec  vs base                │ p99-clock-sec  vs base                │ p99-clock-sec  vs base                │ p99-clock-sec  vs base                │
+uint32    583.00n ± 29%   188.00n ± 33%  -67.75% (p=0.000 n=10)    84.00n ±  0%  -85.59% (p=0.000 n=10)    84.00n ± 49%  -85.59% (p=0.000 n=10)    84.00n ± 49%  -85.59% (p=0.000 n=10)
+uint64     437.5n ± 24%    208.5n ± 20%  -52.34% (p=0.000 n=10)    125.0n ± 34%  -71.43% (p=0.000 n=10)    125.0n ±  0%  -71.43% (p=0.000 n=10)    166.0n ± 76%  -62.06% (p=0.000 n=10)
+geomean    505.0n          198.0n        -60.80%                   102.5n        -79.71%                   102.5n        -79.71%                   118.1n        -76.62%
+
+        │    stdlib    │         eytzinger-prefetch64          │              scalar-w16               │               neon-w16                │               neon-w32                │
+        │ timer-p50-ns │ timer-p50-ns  vs base                 │ timer-p50-ns  vs base                 │ timer-p50-ns  vs base                 │ timer-p50-ns  vs base                 │
+uint32    0.000 ± 0%       0.000 ± 0%       ~ (p=1.000 n=10) ¹     0.000 ± 0%       ~ (p=1.000 n=10) ¹     0.000 ± 0%       ~ (p=1.000 n=10) ¹     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+uint64    0.000 ± 0%       0.000 ± 0%       ~ (p=1.000 n=10) ¹     0.000 ± 0%       ~ (p=1.000 n=10) ¹     0.000 ± 0%       ~ (p=1.000 n=10) ¹     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+geomean              ²                 +0.00%                ²                 +0.00%                ²                 +0.00%                ²                 +0.00%                ²
+¹ all samples are equal
+² summaries must be >0 to compute geomean

@@ -16,7 +16,7 @@ POC-00 characterized the host and defined the workloads below. Performance resul
 | C hardware probe compiler | Apple clang 15.0.0, `-O2` |
 | Statistical tooling | `benchstat` from `golang.org/x/perf@v0.0.0-20240707193131-dc66afd55b77` |
 
-Hardware identity came from `system_profiler SPHardwareDataType`, cache values and the NEON flag from `sysctl`, OS details from `sw_vers`, and the page size from `getconf PAGESIZE`. macOS reports a 128-byte line. The alignment sweep will test both 64 and 128 bytes. L3 or system-level cache capacity was unavailable through the host probe.
+Hardware identity came from `system_profiler SPHardwareDataType`, cache values and the NEON flag from `sysctl`, OS details from `sw_vers`, and the page size from `getconf PAGESIZE`. macOS reports a 128-byte line. The alignment sweep tested both 64 and 128 bytes. L3 or system-level cache capacity was unavailable through the host probe.
 
 The native NEON probe used unsigned 32-bit lanes `[0, 1, 2^31, 2^32-1]` and query `2^32-2`; it returned the expected count of three. Disassembly contained `cmhi.4s` and `addv.4s`. A translated AMD64 CPUID probe exposed POPCNT and reported AVX, OSXSAVE, AVX2 and AVX512F clear. Use this machine for translated scalar smoke tests and cross-build checks. SIMD performance comparisons on AMD64 require a native runner with documented CPU features and OS vector-state support.
 
@@ -46,7 +46,7 @@ Where a host grants PMU access, collect cycles, retired instructions, cache and 
 
 Keep raw benchmark output and a sanitized environment record with the command, benchmark selection, Go compiler and flags, architecture and CPU features, code revision, and any known power or thermal conditions. The laptop has heterogeneous cores; do not claim core affinity unless it was observed or enforced. Interleave independent process runs of engine variants where practical. Use at least ten samples per principal comparison, summarize with `benchstat`, and report the median, uncertainty and statistically inconclusive outcomes. Retain unsuccessful results alongside the best configurations. [benchstat documentation](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat)
 
-The initial matrix is standard binary search, branch-minimized binary search, Eytzinger, prefetched Eytzinger, homogeneous scalar and SIMD multiway, heterogeneous SIMD, and recursively blocked SIMD. Each stage adds one controlled comparison before expanding the matrix. The final review answers the brief using native-host results and records any gaps in the evidence.
+The initial matrix comprises standard binary search, branch-minimized binary search, Eytzinger, prefetched Eytzinger, homogeneous scalar and SIMD multiway, heterogeneous SIMD, and recursively blocked SIMD. Each stage adds one controlled comparison before expanding the matrix. The final review answers the brief using native-host results and records any gaps in the evidence.
 
 ## POC-01 harness
 
@@ -401,4 +401,29 @@ GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-poc11-buffer \
   -benchtime=20ms -count=10 -args -sizes=10000000 -distributions=sparse \
   -modes=scan-short,scan-long -queries=8192
 benchstat -filter '.unit:ns/op' -row '/mode,/key' -col '/impl' -ignore .fullname /tmp/simdtree-poc11-buffer/bench.txt
+```
+
+## POC-12 confirmation
+
+On the Apple M3, the lowest observed chained latency at 100M sparse keys came from linear scalar selection. The matched width-32 run put NEON 2.8% ahead of prefetched Eytzinger for uint32 and 9.8% behind for uint64. Linear selection beat NEON for both. These figures apply to mixed random lower bounds with one query dependent on the preceding result.
+
+| Keys | Type | Standard | Prefetched Eytzinger | Linear 16 | NEON 16 | NEON 32 |
+|---:|---|---:|---:|---:|---:|---:|
+|10M|uint32|204.0|129.6|108.4|92.93|89.24|
+|10M|uint64|271.8|167.9|156.3|163.9|188.7|
+|100M|uint32|458.1|222.4|227.7|236.3|216.6|
+|100M|uint64|521.0|283.2|258.1|291.5|307.1|
+
+The separate 100M run held width at 32. Linear, NEON and prefetched Eytzinger medians were 203.0, 215.2 and 221.6 ns/query for uint32 and 258.8, 310.6 and 282.9 for uint64. All 760 final measurements reported zero allocations.
+
+Times are medians in ns/query over ten repetitions with Go 1.27.2, GOMAXPROCS=1 and seed 20261217. Each trial performs one full shuffled trace after oracle validation. The [1K through 10M sweep](benchmarks/poc-12/sizes/benchstat.txt) uses 131,072 queries. The [100M sweep](benchmarks/poc-12/large/benchstat.txt) and [width-32 comparison](benchmarks/poc-12/matched/benchstat.txt) use 524,288. Index payload at 100M is 400 or 800 MB plus 48 bytes for the tree header. The query stream occupies 2 or 4 MiB. These trials sample the index after warm-up and provide no direct measurement of cache residency.
+
+The separate [10M latency sample](benchmarks/poc-12/latency/benchstat.txt) measures p50, p95 and p99 for 16,384 clock-inclusive lookups per trial. The short warmed trace and coarse clock quantization limit comparisons with chained latency. The median timer floor sometimes rounds to zero. Each directory includes the unmodified output and command arguments in environment.txt. Reproduce the largest sweep with a fresh output directory.
+
+```sh
+GOMAXPROCS=1 sh scripts/benchmark.sh /tmp/simdtree-large -tags simdtree_linear \
+  -bench '^BenchmarkSearch$/./././././^impl=(stdlib|eytzinger-prefetch64|scalar-w16|neon-w16|neon-w32)$' \
+  -count=10 -benchtime=524288x -args -sizes=100000000 -distributions=sparse \
+  -queries=524288 -seed=20261217 -patterns=mixed -modes=chained
+benchstat -filter '.unit:ns/op' -row '/key,/keys' -col /impl -ignore .fullname /tmp/simdtree-large/bench.txt
 ```

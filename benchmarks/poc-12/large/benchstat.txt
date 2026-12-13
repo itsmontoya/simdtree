@@ -1,0 +1,9 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+                 │   stdlib    │        eytzinger-prefetch64         │             scalar-w16              │              neon-w16               │              neon-w32               │
+                 │   sec/op    │   sec/op     vs base                │   sec/op     vs base                │   sec/op     vs base                │   sec/op     vs base                │
+uint32 100000000   458.1n ± 5%   222.4n ± 2%  -51.45% (p=0.000 n=10)   227.7n ± 1%  -50.30% (p=0.000 n=10)   236.3n ± 1%  -48.42% (p=0.000 n=10)   216.6n ± 3%  -52.73% (p=0.000 n=10)
+uint64 100000000   521.0n ± 3%   283.2n ± 1%  -45.64% (p=0.000 n=10)   258.1n ± 2%  -50.45% (p=0.000 n=10)   291.5n ± 3%  -44.03% (p=0.000 n=10)   307.1n ± 4%  -41.05% (p=0.000 n=10)
+geomean            488.5n        251.0n       -48.62%                  242.4n       -50.37%                  262.5n       -46.27%                  257.9n       -47.21%
