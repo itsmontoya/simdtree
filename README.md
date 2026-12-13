@@ -2,6 +2,8 @@
 
 SIMDTree provides two experimental ordered sets for Go 1.24 and later. Both support `uint32`, `uint64` and named types with those underlying types.
 
+**[Mutable benchmarks — lookups, inserts and deletes](#mutable-reads-and-writes-at-1-million-keys)** · [Immutable benchmarks — lookups and bulk builds](#immutable-benchmarks-at-100-million-keys)
+
 | Package | Choose it when | Construction |
 |---|---|---|
 | [immutable](immutable) | Keys are known up front and read speed or memory use matters | `immutable.NewTree(sorted, width)` |
@@ -110,11 +112,21 @@ Retained heap excludes the input slice. The host compressed memory during the la
 
 ## Running tests and benchmarks
 
-Run from the repository root. The sample comparison selects the standard library, linear scalar tree, and available width-16 SIMD implementation.
+Run from the repository root. These commands test both packages and benchmark the width-32 mutable tree at one million keys. For inserts and deletes, read `ns/key` because `ns/op` measures a batch of 65,536 updates.
 
 ```sh
 go test ./...
 go test -tags purego ./...
+GOMAXPROCS=1 go test ./internal/bench -run '^$' -benchmem -count=10 \
+  -bench '^BenchmarkCompetitive$/./././^impl=mutable-w32$' -benchtime=65536x \
+  -args -sizes=1000000 -distributions=sparse -queries=65536 -patterns=mixed -modes=chained,scan-short
+GOMAXPROCS=1 go test ./internal/bench -run '^$' -benchmem -count=10 \
+  -bench '^BenchmarkUpdates$/././^impl=mutable-w32$' -benchtime=1x
+```
+
+Compare the immutable tree with the standard library using the linear scalar and available width-16 SIMD implementations.
+
+```sh
 GOMAXPROCS=1 go test ./internal/bench -run '^$' -tags simdtree_linear \
   -bench '^BenchmarkSearch$/./././././^impl=(stdlib|(scalar|neon|avx2|avx512)-w16)$' \
   -benchmem -count=10 -benchtime=20ms -args -sizes=1000000 \
