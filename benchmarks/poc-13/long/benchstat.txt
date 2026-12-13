@@ -1,0 +1,11 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/simdtree/internal/bench
+cpu: Apple M3
+                                          │     map     │               scalar-w16               │               neon-w16                │              scalar-w32               │               neon-w32                │
+                                          │   sec/op    │    sec/op      vs base                 │    sec/op     vs base                 │    sec/op     vs base                 │    sec/op     vs base                 │
+membership chained mixed uint32 10000000    71.86n ± 1%   125.40n ±  2%   +74.52% (p=0.000 n=10)   119.95n ± 6%   +66.93% (p=0.000 n=10)   123.25n ± 5%   +71.53% (p=0.000 n=10)   119.75n ± 3%   +66.66% (p=0.000 n=10)
+membership chained mixed uint32 100000000   89.02n ± 2%   233.50n ±  2%  +162.30% (p=0.000 n=10)   240.50n ± 2%  +170.16% (p=0.000 n=10)   196.85n ± 1%  +121.13% (p=0.000 n=10)   211.15n ± 4%  +137.19% (p=0.000 n=10)
+membership chained mixed uint64 10000000    75.21n ± 1%   158.55n ± 12%  +110.81% (p=0.000 n=10)   170.85n ± 4%  +127.16% (p=0.000 n=10)   159.70n ± 1%  +112.34% (p=0.000 n=10)   188.25n ± 2%  +150.30% (p=0.000 n=10)
+membership chained mixed uint64 100000000   92.27n ± 5%   262.70n ±  4%  +184.72% (p=0.000 n=10)   293.30n ± 2%  +217.89% (p=0.000 n=10)   257.80n ± 4%  +179.41% (p=0.000 n=10)   309.40n ± 1%  +235.34% (p=0.000 n=10)
+geomean                                     81.62n         186.9n        +128.95%                   195.0n       +138.89%                   177.8n       +117.80%                   195.9n       +140.00%

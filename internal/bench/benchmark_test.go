@@ -353,6 +353,11 @@ func (r *runner[K]) scan(b *testing.B, impl implementation[K], keys []K, length 
 		b.Skip("scan unavailable")
 	}
 
+	r.measureScan(b, scanner, keys, length)
+	reportFootprint(b, idx.footprint(), len(keys))
+}
+
+func (r *runner[K]) measureScan(b *testing.B, scanner scanIndex[K], keys []K, length int) {
 	var (
 		starts   = make([]K, r.options.queries)
 		buf      = make([]K, length)
@@ -381,5 +386,4 @@ func (r *runner[K]) scan(b *testing.B, impl implementation[K], keys []K, length 
 	benchmarkChecksum = checksum
 	b.ReportMetric(float64(length), "keys/scan")
 	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/(float64(b.N)*float64(length)), "ns/key")
-	reportFootprint(b, idx.footprint(), len(keys))
 }

@@ -441,3 +441,88 @@ func checkInterleaved[K key](t *testing.T) {
 		})
 	}
 }
+
+func checkCompetitors[K uint32 | uint64](t *testing.T) {
+	var keys, err = makeKeys[K](4097, sparse, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var cases = []struct {
+		name    string
+		build   func([]K) (competitor[K], error)
+		ordered bool
+		scans   bool
+	}{
+		{"map", makeMapCompetitor[K], false, false},
+		{"google", makeBTreeCompetitor[K], true, true},
+		{"bplus", makeBPlusCompetitor[K], true, true},
+		{"scalar", func(keys []K) (competitor[K], error) {
+			return makeTreeCompetitor(keys, 16, true)
+		}, true, !neon.Available},
+		{"native", func(keys []K) (competitor[K], error) {
+			return makeTreeCompetitor(keys, 32, false)
+		}, true, neon.Available},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, dataset := range [][]K{nil, {0, 1, ^K(0)}, keys} {
+				var idx, buildErr = tt.build(dataset)
+				if buildErr != nil {
+					t.Fatal(buildErr)
+				}
+				if (idx.bound != nil) != tt.ordered || (idx.read != nil) != tt.scans {
+					t.Fatal("unexpected support for ordered operations")
+				}
+
+				var queries = []K{0, 1, 2, ^K(0) / 2, ^K(0) - 1, ^K(0)}
+				for _, rank := range []int{30, 31, 32, 63, 64, 1024, 4096} {
+					if rank < len(dataset) {
+						queries = append(queries, dataset[rank]-1, dataset[rank])
+					}
+				}
+
+				var wg sync.WaitGroup
+				for range 4 {
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						checkCompetitorQueries(t, idx, dataset, queries)
+					}()
+				}
+
+				wg.Wait()
+			}
+		})
+	}
+}
+
+func checkCompetitorQueries[K key](t *testing.T, idx competitor[K], keys, queries []K) {
+	t.Helper()
+	var membership = competitor[K]{contains: idx.contains}
+	for _, query := range queries {
+		var rank, exact = slices.BinarySearch(keys, query)
+		if got, ok := membership.lowerBound(query); ok != exact || (ok && got != query) {
+			t.Errorf("membership(%d) = (%d, %t), want exact=%t", query, got, ok, exact)
+		}
+		if idx.bound == nil {
+			continue
+		}
+		if got, ok := idx.lowerBound(query); ok != (rank < len(keys)) || (ok && got != keys[rank]) {
+			t.Errorf("lowerBound(%d) = (%d, %t), want rank %d", query, got, ok, rank)
+		}
+		if idx.read == nil {
+			continue
+		}
+
+		var buf [1024]K
+		for _, length := range []int{0, 16, len(buf)} {
+			var want = keys[rank:min(rank+length, len(keys))]
+			var n = idx.scan(query, buf[:length])
+			if n != len(want) || !slices.Equal(buf[:n], want) {
+				t.Errorf("incorrect scan at %d with %d slots", query, length)
+			}
+		}
+	}
+}
